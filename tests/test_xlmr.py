@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 
 import pytest
+import sentencepiece
 import torch
 from fastapi.testclient import TestClient
 from tokenizers import Tokenizer, models, pre_tokenizers, processors
 from transformers import (
+    AutoTokenizer,
     PreTrainedTokenizerFast,
     XLMRobertaConfig,
     XLMRobertaForSequenceClassification,
@@ -96,3 +98,17 @@ def test_finetune_learns_saves_and_serves(tmp_path, monkeypatch, num_labels):
 def test_finetune_refuses_test_messages_seen_in_training(tmp_path):
     with pytest.raises(ValueError, match="also in the training data"):
         finetune(SEED_PATH, tmp_path / "out", test=SEED_PATH)
+
+
+def test_sentencepiece_tokenizer_loads(tmp_path):
+    """The real XLM-R ships only this file format, which needs extra packages to read."""
+    sentencepiece.SentencePieceTrainer.train(
+        sentence_iterator=iter([r["text"] for r in load_rows(SEED_PATH)] * 5),
+        model_prefix=str(tmp_path / "sentencepiece.bpe"),
+        vocab_size=150,
+        hard_vocab_limit=False,
+        minloglevel=2,
+    )
+    XLMRobertaConfig().save_pretrained(tmp_path)
+    tokens = AutoTokenizer.from_pretrained(tmp_path)("អាល្ងង់").input_ids
+    assert len(tokens) > 2
