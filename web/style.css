@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; }
+body { font: 1rem/1.6 system-ui, "Noto Sans Khmer", "Khmer OS", sans-serif; margin: 0; }
+main { max-width: 34rem; margin: 0 auto; padding: 2rem 1rem; }
+form { display: grid; gap: .5rem; }
+textarea, input, button { font: inherit; padding: .6rem; box-sizing: border-box; width: 100%; }
+button { margin-top: .5rem; cursor: pointer; }
+#result { font-weight: 600; min-height: 1.6em; }
+#result.rude, #result.error { color: light-dark(#b3261e, #ff8a80); }
+#result.ok { color: light-dark(#1b6e3c, #7ddba0); }
