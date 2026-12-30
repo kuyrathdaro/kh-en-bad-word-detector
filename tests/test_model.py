@@ -15,7 +15,7 @@ def client(tmp_path_factory):
     out = tmp_path_factory.mktemp("model") / "model.joblib"
     train(SEED, out)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("MODEL_PATH", str(out))
+        patch.setenv("MODEL", str(out))
         with TestClient(app) as test_client:
             yield test_client
 

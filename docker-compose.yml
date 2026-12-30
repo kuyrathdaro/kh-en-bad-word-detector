@@ -4,6 +4,11 @@ services:
       context: .
       dockerfile: model_service/Dockerfile
     # No published port: only the API can reach it.
+    environment:
+      MODEL: ${MODEL:-unitary/multilingual-toxic-xlm-roberta}
+      MODEL_REVISION: ${MODEL_REVISION:-main}
+    volumes:
+      - models:/models
 
   api:
     build:
@@ -17,3 +22,6 @@ services:
       - "127.0.0.1:8000:8000"
     depends_on:
       - model
+
+volumes:
+  models:

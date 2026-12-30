@@ -1,0 +1,55 @@
+"""XLM-R toxicity models: loading and scoring, shared by serving and fine-tuning."""
+
+from pathlib import Path
+
+import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+from model_service.normalize import clean
+
+BASE_MODEL = "unitary/multilingual-toxic-xlm-roberta"
+MAX_TOKENS = 256
+OVERLAP = 32
+
+
+def toxic_logit(logits: torch.Tensor, config) -> torch.Tensor:
+    """One number per text; its sigmoid is the toxicity score.
+
+    Keeping the model's own output layer, rather than starting a new one, is
+    what lets fine-tuning build on the English it already knows.
+    """
+    if config.num_labels == 1:
+        return logits[:, 0]
+    if config.num_labels == 2:  # neutral, toxic: same as softmax
+        return logits[:, 1] - logits[:, 0]
+    for index, name in config.id2label.items():
+        if name.lower() in ("toxic", "toxicity"):
+            return logits[:, int(index)]
+    raise ValueError(f"no toxic label among {list(config.id2label.values())}")
+
+
+class XlmrModel:
+    def __init__(self, source: str, revision: str = "main"):
+        self.tokenizer = AutoTokenizer.from_pretrained(source, revision=revision)
+        self.model = AutoModelForSequenceClassification.from_pretrained(source, revision=revision)
+        self.model.eval()
+        path = Path(source)
+        self.version = path.name if path.is_dir() else f"{source}@{revision}"
+
+    def score(self, text: str) -> float:
+        # Long messages are read in overlapping parts and the rudest part counts,
+        # so an insult at the end is not cut off.
+        parts = self.tokenizer(
+            clean(text),
+            truncation=True,
+            max_length=MAX_TOKENS,
+            stride=OVERLAP,
+            return_overflowing_tokens=True,
+            padding=True,
+            return_tensors="pt",
+        ).to(self.model.device)
+        with torch.inference_mode():
+            logits = self.model(
+                input_ids=parts["input_ids"], attention_mask=parts["attention_mask"]
+            ).logits
+        return torch.sigmoid(toxic_logit(logits, self.model.config)).max().item()

@@ -8,10 +8,30 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 
 
+class BaselineModel:
+    def __init__(self, path: str):
+        # joblib files can run code when loaded: only load models you trained.
+        saved = joblib.load(path)
+        self.pipeline = saved["pipeline"]
+        self.version = saved["version"]
+
+    def score(self, text: str) -> float:
+        return float(self.pipeline.predict_proba([text])[0, 1])
+
+
+def load_model():
+    """MODEL is a baseline .joblib file, an XLM-R folder, or a Hugging Face model name."""
+    source = os.getenv("MODEL", "")
+    if source.endswith(".joblib"):
+        return BaselineModel(source)
+    from model_service.xlmr import BASE_MODEL, XlmrModel  # slow import, baseline skips it
+
+    return XlmrModel(source or BASE_MODEL, os.getenv("MODEL_REVISION") or "main")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # joblib files can run code when loaded: only load models you trained.
-    app.state.model = joblib.load(os.getenv("MODEL_PATH", "artifacts/model.joblib"))
+    app.state.model = load_model()
     yield
 
 
@@ -35,5 +55,4 @@ def health() -> dict:
 @app.post("/predict")
 def predict(body: PredictRequest, request: Request) -> PredictResponse:
     model = request.app.state.model
-    score = float(model["pipeline"].predict_proba([body.text])[0, 1])
-    return PredictResponse(score=score, model_version=model["version"])
+    return PredictResponse(score=model.score(body.text), model_version=model.version)
