@@ -6,3 +6,5 @@ __pycache__/
 artifacts/
 # Real messages from real people stay out of this public repo
 data/private/
+web/node_modules/
+web/dist/

@@ -1,21 +1,27 @@
 # Architecture
 
 ```
-your app (e.g. wedding site server) ──┐
-                                      ├─> API :8000 ──> model service :8001
-browser ──> web page (served by API) ─┘   public         internal
+                                        one container
+                                      ┌──────────────────────────────────────┐
+your app (e.g. wedding site server) ──┤  API (public) ──> model (internal)   │
+browser ──> React pages ──────────────┤   │                                  │
+                                      └───┼──────────────────────────────────┘
+                                          └──> private Hugging Face dataset
+                                               (admin's words and examples)
 ```
 
 | Part | Technology | Job |
 |---|---|---|
-| Front end | Plain HTML, CSS, JavaScript | Try a message, see the score. No build step |
-| Back end | FastAPI | API key, input limits, threshold, stable `/v1/check` contract |
+| Front end | React + Vite, served by the API | Check page and admin page |
+| Back end | FastAPI | API key, admin password, word list, threshold, stable `/v1/check` contract |
 | AI | XLM-R, with TF-IDF + logistic regression as fallback | Clean the text and return a score |
 
 ## Why it is split this way
 
-- **The API and the model are separate** so the model can be replaced, or moved
-  to a bigger machine, without callers changing anything.
+- **The API and the model are separate programs**, even in one container, so the page
+  opens while the model is still loading, and the model can move to a bigger machine later.
+- **The admin's word list is checked before the model.** It works at once, without training,
+  which matters for Khmer until the model has learned it.
 - **The threshold is in the API**, because how strict to be is a product choice
   that should not need retraining.
 - **XLM-R starts from `unitary/multilingual-toxic-xlm-roberta`**, which already knows
@@ -37,5 +43,4 @@ browser ──> web page (served by API) ─┘   public         internal
 3. **Fine-tune XLM-R** on Colab or Kaggle. Keep it only if it beats the baseline in
    both languages on the fixed test set. Choose the threshold there too.
 4. **Publish** the model to Hugging Face Hub and pin it with `MODEL_REVISION`.
-5. **Launch**: hosting with enough memory for XLM-R, HTTPS, rate limits, then connect
-   the wedding site.
+5. **Launch**: put it online ([hosting.md](hosting.md)), then connect the wedding site.

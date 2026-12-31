@@ -1,78 +1,101 @@
+---
+title: Khmer/English bad word detector
+emoji: 💬
+colorFrom: blue
+colorTo: red
+sdk: docker
+app_port: 7860
+---
+
 # Khmer/English bad word detector
 
-Scores a message in Khmer or English from 0 to 1 and flags rude ones. Other apps call it over HTTP.
+Scores a message in Khmer or English from 0 to 1 and flags rude ones. Other apps call it
+over HTTP, and it has a page to try it and an admin page.
 
-> **Status: starter.** The model is an XLM-R that already knows rude English. It has
-> not been taught Khmer yet: that needs labelled Khmer messages and the notebook below.
-> Do not rely on it to moderate Khmer messages until then.
+> **Status: starter.** The model already knows rude English. It has **not been taught
+> Khmer yet**: until it is, it only catches Khmer words on the admin's list.
+
+(The block at the top of this file is settings for Hugging Face Spaces.)
 
 ## Structure
 
 ```
-web/             front end: one page to try the detector
-api/             back end: public API (key, input checks, threshold), serves web/
+web/             front end (React): check page and admin page
+api/             back end: public API, admin routes, word list, storage
 model_service/   AI: text clean-up, training, and the internal scoring service
 notebooks/       fine-tune XLM-R on a free Colab or Kaggle GPU
 data/seed.csv    example sentences: text, lang (en/km), label (1 = rude)
-tests/           tests for the API and the model
-docs/            architecture and roadmap
+tests/           tests for the API, the admin routes and the model
+docs/            architecture and roadmap, hosting guide
+Dockerfile       everything in one container
 ```
 
-See [docs/architecture.md](docs/architecture.md) for how they fit together.
+See [docs/architecture.md](docs/architecture.md) for how they fit together and
+[docs/hosting.md](docs/hosting.md) to put it online.
 
 ## Run it
 
 With Docker:
 
 ```sh
-docker compose up --build
+ADMIN_PASSWORD=at-least-12-characters API_KEY=pick-a-key docker compose up --build
 ```
 
-The first start downloads XLM-R (about 1 GB). Until it is ready the page says the
-detector is unavailable.
+The first build downloads XLM-R (about 1 GB).
 
-Without Docker (Python 3.13):
+Without Docker (Python 3.13, Node 22):
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
+(cd web && npm ci && npm run build)
 uvicorn model_service.app:app --port 8001 &
-uvicorn api.main:app --port 8000
+ADMIN_PASSWORD=at-least-12-characters API_KEY=pick-a-key uvicorn api.main:app --port 8000
 ```
 
-Then open <http://localhost:8000>. API docs are at <http://localhost:8000/docs>.
+Then open <http://localhost:8000>, or <http://localhost:8000/#admin> for the admin page.
+To work on the front end, also run `npm run dev` in `web/`.
 
 ## Call it
 
 ```sh
 curl http://localhost:8000/v1/check \
   -H "Content-Type: application/json" -H "X-API-Key: $API_KEY" \
-  -d '{"text": "អាល្ងង់"}'
+  -d '{"text": "you are an idiot"}'
 ```
 
 The reply looks like this (made-up score):
 
 ```json
-{"score": 0.93, "flagged": true, "model_version": "xlmr-kh-en"}
+{"score": 0.98, "flagged": true, "reason": "model", "model_version": "..."}
 ```
 
-Call it from your app's server, not from browser code, so the key stays secret.
+`reason` is `word_list` when the message contains a word the admin added. Call this from
+your app's server, not from browser code, so the key stays secret.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `API_KEY` | empty | Key callers must send. Empty means open to anyone: set it before going public |
+| `API_KEY` | empty | Key callers must send. While empty, `/v1/check` is off |
+| `ADMIN_PASSWORD` | empty | At least 12 characters. While shorter, the admin page is off |
+| `DATA_REPO` | empty | Private Hugging Face dataset that keeps admin changes, e.g. `me/detector-data` |
+| `HF_TOKEN` | empty | Hugging Face token that can write to `DATA_REPO` |
+| `DATA_DIR` | `data/private/admin` | Folder for admin changes when `DATA_REPO` is empty |
 | `THRESHOLD` | `0.5` | Score at which a message is flagged |
-| `MODEL_URL` | `http://localhost:8001` | Where the API finds the model service |
+| `PAGE_CHECKS_PER_MINUTE` | `60` | Limit for the check page, all visitors together |
 | `MODEL` | `unitary/multilingual-toxic-xlm-roberta` | A Hugging Face model name, a fine-tuned folder, or a baseline `.joblib` file |
 | `MODEL_REVISION` | `main` | Which version of a Hugging Face model to use |
+| `MODEL_URL` | `http://localhost:8001` | Where the API finds the model service |
 
 ## Teach it Khmer
 
-Open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb) in Colab or
-Kaggle with a GPU and give it a CSV with `text`, `lang` and `label` columns. Keep
-English messages in it too, or the model can forget its English. The notebook compares
-three models on messages none of them trained on: the small baseline, XLM-R before, and
-XLM-R after. Uploading the result to Hugging Face Hub is optional and off by default.
+For quick results, add rude Khmer words on the admin page: they work at once.
+
+To teach the model itself, add labelled examples there and download `examples.csv`. Then
+open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb) in Colab or Kaggle
+with a GPU and give it that file. Include rude and fine messages in both languages, or the
+model can forget its English. The notebook compares the small baseline, XLM-R before and
+XLM-R after on messages none of them trained on. Uploading the result to Hugging Face Hub
+is optional and off by default.
 
 To run the small baseline instead of XLM-R:
 
@@ -80,8 +103,6 @@ To run the small baseline instead of XLM-R:
 python -m model_service.train
 MODEL=artifacts/model.joblib uvicorn model_service.app:app --port 8001
 ```
-
-With Docker, use `MODEL=artifacts/model.joblib docker compose up --build`.
 
 ## Test
 
@@ -92,5 +113,5 @@ python -m pytest -m real_model   # downloads the real XLM-R
 
 ## Data
 
-This repository is public. Put real messages in `data/private/`, which git
-ignores, or upload them straight to your own Colab or Kaggle session.
+This repository is public. Keep real messages in `data/private/`, which git ignores, or in
+the private dataset, never in a commit.

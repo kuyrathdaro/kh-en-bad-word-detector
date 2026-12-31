@@ -1,27 +1,15 @@
 services:
-  model:
-    build:
-      context: .
-      dockerfile: model_service/Dockerfile
-    # No published port: only the API can reach it.
+  detector:
+    build: .
     environment:
-      MODEL: ${MODEL:-unitary/multilingual-toxic-xlm-roberta}
-      MODEL_REVISION: ${MODEL_REVISION:-main}
-    volumes:
-      - models:/models
-
-  api:
-    build:
-      context: .
-      dockerfile: api/Dockerfile
-    environment:
-      MODEL_URL: http://model:8001
       API_KEY: ${API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       THRESHOLD: ${THRESHOLD:-0.5}
+      DATA_DIR: /app/admin-data
+    volumes:
+      - admin-data:/app/admin-data
     ports:
-      - "127.0.0.1:8000:8000"
-    depends_on:
-      - model
+      - "127.0.0.1:8000:7860"
 
 volumes:
-  models:
+  admin-data:

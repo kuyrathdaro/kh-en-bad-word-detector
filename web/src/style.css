@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light dark;
+  --bad: light-dark(#b3261e, #ff8a80);
+  --good: light-dark(#1b6e3c, #7ddba0);
+  --line: light-dark(#d0d0d0, #505050);
+}
+* { box-sizing: border-box; }
+body { font: 1rem/1.6 system-ui, "Noto Sans Khmer", "Khmer OS", sans-serif; margin: 0; }
+nav, main { max-width: 38rem; margin: 0 auto; padding: 1rem; }
+nav { display: flex; gap: 1rem; }
+nav a { color: inherit; }
+nav a[aria-current] { font-weight: 700; text-decoration: none; }
+section { margin-top: 2.5rem; }
+form { display: grid; gap: .5rem; }
+input, textarea, select, button { font: inherit; padding: .6rem; }
+form input, form textarea, form select { width: 100%; }
+button { cursor: pointer; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+ul { list-style: none; padding: 0; }
+li {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: .5rem 0; border-bottom: 1px solid var(--line);
+}
+li span { overflow-wrap: anywhere; }
+.notice, .result { border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; }
+.result { display: grid; gap: .25rem; margin-top: 1rem; }
+.result strong { font-size: 1.5rem; }
+.result progress { width: 100%; }
+.rude strong, .error { color: var(--bad); }
+.rude progress { accent-color: var(--bad); }
+.fine strong { color: var(--good); }
+.fine progress { accent-color: var(--good); }
