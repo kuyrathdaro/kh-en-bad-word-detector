@@ -1,25 +1,23 @@
 # Architecture
 
 ```
-                                        one container
-                                      ┌──────────────────────────────────────┐
-your app (e.g. wedding site server) ──┤  API (public) ──> model (internal)   │
-browser ──> React pages ──────────────┤   │                                  │
-                                      └───┼──────────────────────────────────┘
-                                          └──> private Hugging Face dataset
-                                               (admin's words and examples)
+Netlify (free)                    Hugging Face Space (free)
+React check + admin pages ──────> ┌─────────────────────────┐
+                                  │ API ──> model           │ ──> private dataset
+wedding site's server ──────────> └─────────────────────────┘     (admin's words, examples)
 ```
 
 | Part | Technology | Job |
 |---|---|---|
-| Front end | React + Vite, served by the API | Check page and admin page |
+| Front end | React + Vite, a static site | Check page and admin page |
 | Back end | FastAPI | API key, admin password, word list, threshold, stable `/v1/check` contract |
 | AI | XLM-R, with TF-IDF + logistic regression as fallback | Clean the text and return a score |
 
 ## Why it is split this way
 
-- **The API and the model are separate programs**, even in one container, so the page
-  opens while the model is still loading, and the model can move to a bigger machine later.
+- **The API and the model are separate apps.** On the Space they run in one process; elsewhere
+  the model can run on its own machine. The API code is the same.
+- **The pages are hosted apart from the API** and only know its address, so either can move.
 - **The admin's word list is checked before the model.** It works at once, without training,
   which matters for Khmer until the model has learned it.
 - **The threshold is in the API**, because how strict to be is a product choice

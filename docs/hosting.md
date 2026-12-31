@@ -1,40 +1,64 @@
-# Putting it online
+# Putting it online for free
 
-The `Dockerfile` holds everything in one container that listens on port 7860, or on `PORT`
-if the host sets it. It runs on any Docker host.
+Two parts on two hosts:
 
-## Where admin changes are kept
+| Part | Host | Files |
+|---|---|---|
+| API and model | Hugging Face **Gradio Space** on ZeroGPU | `app.py`, `requirements.txt`, top of `README.md` |
+| Check and admin pages | **Netlify** static site | `web/`, `netlify.toml` |
 
-In a **private Hugging Face dataset**, as `words.csv` and `examples.csv`. Hosts like Spaces
-lose files on their own disk at every restart. A dataset is free, keeps the history of every
-change, and `examples.csv` goes straight into the training notebook. A database would be
-another account to run for two small lists.
+The pages hold no secrets. The admin types the password, and it goes only to the API.
 
-The app refuses to start if that dataset is public, because examples can be real messages.
+## What to know first
 
-## On Hugging Face Spaces
+- Hugging Face's docs say free accounts can host up to 2 Gradio Spaces on ZeroGPU, if the
+  email is verified and the account is over 30 days old. Docker Spaces need a paid plan.
+- **Checks from the website and other apps run on the Space's CPU.** GPU time is limited to a
+  few minutes a day per caller, so wedding wishes would stop being checked when it ran out.
+  Only the Space's own page uses the GPU.
+- ZeroGPU is meant for GPU apps. If Hugging Face changes its rules, the `Dockerfile` runs the
+  same API on any other Docker host with at least 2 GB of memory.
+- A free Space sleeps when nobody uses it. The first check after that fails or is slow while
+  it wakes up.
 
-**Cost:** Hugging Face's Spaces overview says creating a Docker Space needs a paid plan (PRO
-for a personal account), although the basic CPU has no hourly charge. Check
-<https://huggingface.co/pricing> first.
+## 1. Hugging Face: the API
 
-1. Create a **private dataset**, for example `detector-data`.
+1. Create a **private dataset**, for example `detector-data`. Admin changes are kept there,
+   because the Space loses its own files at every restart. It is free, keeps a history, and
+   `examples.csv` goes straight into the training notebook. The API refuses to start if the
+   dataset is public, because examples can be real messages.
 2. Create a fine-grained **access token** that can write to that dataset only.
-3. Create a **Docker Space** on the basic CPU.
-4. In the Space's settings, add these **secrets**: `API_KEY`, `ADMIN_PASSWORD` (12 or more
-   characters) and `HF_TOKEN` (the token). Add `DATA_REPO` as a variable, e.g.
-   `your-name/detector-data`.
+3. Create a **Space**: SDK Gradio, hardware ZeroGPU, visibility public.
+4. In the Space's settings add these **secrets**:
+   - `API_KEY`: a long random text. Your apps send it.
+   - `ADMIN_PASSWORD`: 12 or more characters.
+   - `HF_TOKEN`: the token from step 2.
+
+   and this **variable**: `DATA_REPO`, for example `your-name/detector-data`.
 5. Push this repository to the Space. The first push needs `--force`, because it replaces the
    placeholder files the new Space starts with:
    `git push --force https://huggingface.co/spaces/your-name/your-space main`
+6. Open `https://your-name-your-space.hf.space/health`. It should say `{"status":"ok"}`.
 
-The word list is read at start. Run one copy only: a second would not see the first's changes.
+## 2. Netlify: the pages
 
-## Calling it from the wedding site
+1. Add a new site from this GitHub repository. `netlify.toml` has the build settings.
+2. Add the environment variable `VITE_API_URL` with the Space's address:
+   `https://your-name-your-space.hf.space`. Then deploy again.
+3. Back in the Space, add the variable `WEB_ORIGINS` with the site's address, for example
+   `https://your-site.netlify.app`. Without it, browsers block the pages from using the API.
 
-Do this on the site's server, after saving the wish as waiting:
+The admin page is at `https://your-site.netlify.app/#admin`.
 
-1. Send the wish to `/v1/check` with the `X-API-Key` header and a timeout of about 60 seconds.
+## 3. The wedding site
+
+Do this on the site's server, never in browser code, after saving the wish as waiting:
+
+1. Send the wish to `https://your-name-your-space.hf.space/v1/check` with the `X-API-Key`
+   header and a timeout of about 60 seconds.
 2. `flagged: false`: show the wish. `flagged: true`: keep it hidden for the couple to decide.
-3. No answer, or a 5xx: leave it waiting and try again in a minute. A sleeping host needs time
-   to wake up, and answers 503 while the model loads. Never treat an error as "fine".
+3. No answer, or anything but a 200: leave it waiting and try again in a minute, because the
+   Space may be waking up. Never treat an error as "fine".
+
+The word list is read at start. Run one copy of the API only: a second would not see the
+first's changes.

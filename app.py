@@ -1,0 +1,59 @@
+"""The API as a Hugging Face Gradio Space on free ZeroGPU hardware. See docs/hosting.md.
+
+Apps and the website use the API routes, which run on the CPU: GPU time is limited to a few
+minutes a day per caller, and one short message does not need it. The Space's own page
+checks many lines at once, on the GPU.
+"""
+
+import spaces  # isort: skip  # must come before torch
+
+import gradio as gr
+import httpx
+import torch
+import uvicorn
+
+from api import main
+from api.words import contains_word
+from model_service.app import app as model_app
+from model_service.app import load_model
+
+model = load_model()
+model_app.state.model = model
+# Same model service as elsewhere, called inside this process instead of over the network.
+main.model_transport = httpx.ASGITransport(app=model_app)
+
+
+@spaces.GPU(duration=30)
+def score_all(lines: list[str]) -> list[float]:
+    # On ZeroGPU this runs in a separate process, so the API's copy stays on the CPU.
+    if torch.cuda.is_available():
+        model.model.to("cuda")
+    return [model.score(line) for line in lines]
+
+
+def check_lines(text: str) -> list[list]:
+    lines = [line.strip()[:2000] for line in text.splitlines() if line.strip()][:200]
+    if not lines:
+        return []
+    rows = []
+    for line, score in zip(lines, score_all(lines)):
+        if contains_word(main.app.state.store.pattern, line):
+            score = 1.0
+        rows.append([line, "Rude" if score >= main.THRESHOLD else "Fine", round(score, 3)])
+    return rows
+
+
+page = gr.Interface(
+    check_lines,
+    gr.Textbox(label="Sentences, one per line (up to 200)", lines=6),
+    gr.Dataframe(headers=["Sentence", "Result", "Score"], label="Results"),
+    title="Khmer/English bad word detector",
+    description="Rude Khmer is only caught when it is on the admin's word list, for now.",
+    flagging_mode="never",
+    api_name=False,
+)
+# History off: sentences people check are not kept.
+app = gr.mount_gradio_app(main.app, page, path="/", run_history=False)
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=7860, access_log=False)

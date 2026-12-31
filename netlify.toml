@@ -1,0 +1,16 @@
+# The check and admin pages as a static site. Set VITE_API_URL in Netlify's
+# environment variables to the Space's address: https://<name>-<space>.hf.space
+[build]
+  base = "web"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"

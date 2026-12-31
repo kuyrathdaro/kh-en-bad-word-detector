@@ -1,5 +1,5 @@
-# One container for everything: web page, admin page, API and model.
-# Runs as a Hugging Face Docker Space or on any other Docker host.
+# One container for everything: pages, API and model. For local use or any Docker host.
+# The free Hugging Face Space uses app.py instead.
 FROM node:22-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -8,7 +8,6 @@ COPY web .
 RUN npm run build
 
 FROM python:3.13-slim
-# Spaces run containers as user 1000.
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 RUN chown app /app

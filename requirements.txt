@@ -1,0 +1,9 @@
+# For the Hugging Face Space (app.py), which adds gradio and spaces itself.
+# torch: ZeroGPU only accepts certain versions, and 2.11.0 is one of them.
+httpx
+huggingface_hub
+joblib==1.6.0
+protobuf==7.37.1
+sentencepiece==0.2.3
+torch==2.11.0
+transformers==5.27.1

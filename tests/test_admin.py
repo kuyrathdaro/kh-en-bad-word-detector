@@ -29,7 +29,7 @@ def client(monkeypatch, tmp_path):
 
 
 def auth(password=PASSWORD):
-    return {"Authorization": f"Bearer {quote(password)}"}
+    return {"X-Admin-Password": quote(password)}
 
 
 def check(client, text):

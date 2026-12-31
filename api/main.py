@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
@@ -22,7 +23,12 @@ MODEL_URL = os.getenv("MODEL_URL", "http://localhost:8001")
 API_KEY = os.getenv("API_KEY", "")
 THRESHOLD = float(os.getenv("THRESHOLD", "0.5"))
 PAGE_CHECKS_PER_MINUTE = int(os.getenv("PAGE_CHECKS_PER_MINUTE", "60"))
+# Where the pages are hosted, if not here: "https://my-site.netlify.app", comma-separated.
+WEB_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("WEB_ORIGINS", "").split(",") if o.strip()]
 WEB_DIR = Path(__file__).parent.parent / "web" / "dist"
+
+# app.py sets this to run the model in the same process instead of at MODEL_URL.
+model_transport: httpx.AsyncBaseTransport | None = None
 
 log = logging.getLogger("uvicorn.error")
 
@@ -41,12 +47,21 @@ async def lifespan(app: FastAPI):
         log.warning("API_KEY is not set: /v1/check is off, only the web page works")
     app.state.store = open_store()
     app.state.page_checks = deque()
-    async with httpx.AsyncClient(base_url=MODEL_URL, timeout=10) as client:
+    async with httpx.AsyncClient(
+        base_url=MODEL_URL, timeout=10, transport=model_transport
+    ) as client:
         app.state.model_client = client
         yield
 
 
 app = FastAPI(title="Khmer/English bad word detector", lifespan=lifespan)
+# Only the pages' own address may call this from a browser. Servers are not affected.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=WEB_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Admin-Password"],
+)
 
 
 def require_key(x_api_key: Annotated[str, Header()] = "") -> None:

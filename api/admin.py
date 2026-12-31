@@ -18,12 +18,13 @@ MIN_PASSWORD = 12
 log = logging.getLogger("uvicorn.error")
 
 
-def require_admin(authorization: Annotated[str, Header()] = "") -> None:
+# Not the Authorization header: Hugging Face reads that one as a Hugging Face token.
+def require_admin(x_admin_password: Annotated[str, Header()] = "") -> None:
     # A short password could be guessed by trying many, so it counts as unset.
     if len(ADMIN_PASSWORD) < MIN_PASSWORD:
         raise HTTPException(503, f"Set ADMIN_PASSWORD to at least {MIN_PASSWORD} characters")
     # The page percent-encodes the password, because headers only carry Latin text.
-    given = unquote(authorization.removeprefix("Bearer "))
+    given = unquote(x_admin_password)
     if not secrets.compare_digest(given.encode(), ADMIN_PASSWORD.encode()):
         raise HTTPException(401, "Wrong password")
 

@@ -1,18 +1,21 @@
+// Where the API is. Empty when the API itself serves this page.
+const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+
 // Returns the response, or throws an Error whose message can be shown to the user.
 export async function call(path, { body, password } = {}) {
   let response;
   try {
-    response = await fetch(path, {
+    response = await fetch(API_URL + path, {
       method: body ? "POST" : "GET",
       headers: {
         ...(body && { "Content-Type": "application/json" }),
         // Encoded because headers cannot carry Khmer or other non-Latin text as is.
-        ...(password && { Authorization: `Bearer ${encodeURIComponent(password)}` }),
+        ...(password && { "X-Admin-Password": encodeURIComponent(password) }),
       },
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not reach the server.");
+    throw new Error("Could not reach the detector. It may be waking up: try again in a minute.");
   }
   if (response.ok) return response;
   if (response.status === 422) throw new Error("That text is empty or too long.");

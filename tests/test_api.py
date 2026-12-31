@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -74,3 +78,20 @@ def test_serves_the_web_page(make_client):
     reply = make_client(scores(0.1)).get("/")
     assert reply.status_code == 200
     assert "bad word detector" in reply.text
+
+
+def test_only_the_pages_address_may_call_from_a_browser():
+    # Settings are read at import, so check them in a fresh process.
+    code = """
+from fastapi.testclient import TestClient
+from api.main import app
+client = TestClient(app)
+def allowed(origin):
+    ask = {"Origin": origin, "Access-Control-Request-Method": "POST",
+           "Access-Control-Request-Headers": "content-type,x-admin-password"}
+    return client.options("/admin/api/words", headers=ask).headers.get("access-control-allow-origin")
+assert allowed("https://me.netlify.app") == "https://me.netlify.app"
+assert allowed("https://evil.example") is None
+"""
+    env = {**os.environ, "WEB_ORIGINS": "https://me.netlify.app/, https://other.example"}
+    subprocess.run([sys.executable, "-c", code], env=env, cwd=main.WEB_DIR.parent.parent, check=True)

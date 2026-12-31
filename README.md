@@ -3,8 +3,13 @@ title: Khmer/English bad word detector
 emoji: 💬
 colorFrom: blue
 colorTo: red
-sdk: docker
-app_port: 7860
+sdk: gradio
+sdk_version: 6.34.0
+python_version: 3.12.12
+app_file: app.py
+suggested_hardware: zero-a10g
+preload_from_hub:
+  - unitary/multilingual-toxic-xlm-roberta
 ---
 
 # Khmer/English bad word detector
@@ -27,11 +32,13 @@ notebooks/       fine-tune XLM-R on a free Colab or Kaggle GPU
 data/seed.csv    example sentences: text, lang (en/km), label (1 = rude)
 tests/           tests for the API, the admin routes and the model
 docs/            architecture and roadmap, hosting guide
-Dockerfile       everything in one container
+app.py           the API as a free Hugging Face Space
+netlify.toml     the pages as a free Netlify site
+Dockerfile       everything in one container, for local use or another host
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how they fit together and
-[docs/hosting.md](docs/hosting.md) to put it online.
+[docs/hosting.md](docs/hosting.md) to put it online for free.
 
 ## Run it
 
@@ -77,6 +84,7 @@ your app's server, not from browser code, so the key stays secret.
 |---|---|---|
 | `API_KEY` | empty | Key callers must send. While empty, `/v1/check` is off |
 | `ADMIN_PASSWORD` | empty | At least 12 characters. While shorter, the admin page is off |
+| `WEB_ORIGINS` | empty | Address of the pages when hosted elsewhere, e.g. `https://my-site.netlify.app` |
 | `DATA_REPO` | empty | Private Hugging Face dataset that keeps admin changes, e.g. `me/detector-data` |
 | `HF_TOKEN` | empty | Hugging Face token that can write to `DATA_REPO` |
 | `DATA_DIR` | `data/private/admin` | Folder for admin changes when `DATA_REPO` is empty |
@@ -85,6 +93,7 @@ your app's server, not from browser code, so the key stays secret.
 | `MODEL` | `unitary/multilingual-toxic-xlm-roberta` | A Hugging Face model name, a fine-tuned folder, or a baseline `.joblib` file |
 | `MODEL_REVISION` | `main` | Which version of a Hugging Face model to use |
 | `MODEL_URL` | `http://localhost:8001` | Where the API finds the model service |
+| `VITE_API_URL` | empty | For building the pages: address of the API when hosted elsewhere |
 
 ## Teach it Khmer
 
