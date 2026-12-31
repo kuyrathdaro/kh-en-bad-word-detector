@@ -140,7 +140,7 @@ class FakeHub:
 
 def test_hub_storage_survives_a_restart(monkeypatch, tmp_path):
     FakeHub(tmp_path).install(monkeypatch)
-    store.Store(store.HubFiles("me/data", "token")).add_word("ល្ងង់")
+    store.Store(store.HubFiles("me/data", "token")).add("words", {"word": "ល្ងង់"})
     assert store.Store(store.HubFiles("me/data", "token")).rows("words") == [{"word": "ល្ងង់"}]
 
 

@@ -13,7 +13,7 @@ from huggingface_hub import HfApi, hf_hub_download
 from huggingface_hub.errors import EntryNotFoundError
 
 from api.words import compile_words
-from model_service.normalize import clean, normalize
+from model_service.normalize import normalize
 
 FIELDS = {"words": ["word"], "examples": ["text", "lang", "label"]}
 
@@ -94,18 +94,23 @@ class Store:
         self._rows[name] = rows
         self._refresh()
 
-    def _add(self, name: str, row: dict) -> None:
+    def add_many(self, name: str, rows: list[dict]) -> int:
+        """Add the rows not there yet, in one save. Returns how many were added."""
         key = FIELDS[name][0]
         with self._lock:
-            if any(normalize(r[key]) == normalize(row[key]) for r in self._rows[name]):
-                raise AlreadyExists
-            self._save(name, [*self._rows[name], row])
+            seen = {normalize(r[key]) for r in self._rows[name]}
+            new = []
+            for row in rows:
+                if normalize(row[key]) not in seen:
+                    seen.add(normalize(row[key]))
+                    new.append(row)
+            if new:
+                self._save(name, [*self._rows[name], *new])
+            return len(new)
 
-    def add_word(self, word: str) -> None:
-        self._add("words", {"word": normalize(word)})
-
-    def add_example(self, text: str, lang: str, label: int) -> None:
-        self._add("examples", {"text": clean(text), "lang": lang, "label": str(label)})
+    def add(self, name: str, row: dict) -> None:
+        if not self.add_many(name, [row]):
+            raise AlreadyExists
 
     def remove(self, name: str, value: str) -> bool:
         key = FIELDS[name][0]

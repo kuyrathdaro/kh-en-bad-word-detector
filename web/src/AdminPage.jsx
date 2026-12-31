@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { call } from "./api.js";
 
+const LANGUAGES = { km: "Khmer", "km-latn": "Khmer in Latin letters", en: "English" };
+
 export default function AdminPage() {
   // Kept in memory only: reloading the page signs you out.
   const [password, setPassword] = useState("");
@@ -8,16 +10,17 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Runs one request and shows its result; returns whether it worked.
+  // Runs one request and shows its result; returns the new data, or null if it failed.
   async function send(path, body) {
     setBusy(true);
     setError("");
     try {
-      setData(await (await call(`/admin/api/${path}`, { body, password })).json());
-      return true;
+      const latest = await (await call(`/admin/api/${path}`, { body, password })).json();
+      setData(latest);
+      return latest;
     } catch (problem) {
       setError(problem.message);
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -75,9 +78,116 @@ export default function AdminPage() {
         </p>
       )}
       {problem}
+      <Bulk send={send} busy={busy} />
       <Words words={data.words} send={send} busy={busy} />
       <Examples examples={data.examples} send={send} busy={busy} download={download} />
     </>
+  );
+}
+
+function LanguageAndLabel({ lang, setLang, label, setLabel }) {
+  return (
+    <>
+      <label>
+        Language
+        <select value={lang} onChange={(event) => setLang(event.target.value)}>
+          {Object.entries(LANGUAGES).map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        This is
+        <select value={label} onChange={(event) => setLabel(event.target.value)}>
+          <option value="1">Rude</option>
+          <option value="0">Fine</option>
+        </select>
+      </label>
+    </>
+  );
+}
+
+function summary({ added, duplicates, blank, invalid }) {
+  const parts = [`Added ${added}.`, `Skipped ${duplicates} duplicate, ${blank} blank.`];
+  if (invalid.length > 0) {
+    const shown = invalid.slice(0, 10).join(", ") + (invalid.length > 10 ? ", …" : "");
+    parts.push(`Could not use ${invalid.length} (row ${shown}).`);
+  }
+  return parts.join(" ");
+}
+
+function Bulk({ send, busy }) {
+  const [lines, setLines] = useState("");
+  const [kind, setKind] = useState("examples");
+  const [lang, setLang] = useState("km");
+  const [label, setLabel] = useState("1");
+  const [done, setDone] = useState("");
+
+  async function save(path, body) {
+    setDone("");
+    const latest = await send(path, body);
+    if (latest) setDone(summary(latest.result));
+    return latest;
+  }
+
+  return (
+    <section>
+      <h2>Add many at once</h2>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const body = kind === "words" ? { lines } : { lines, lang, label: Number(label) };
+          if (await save(`${kind}/import`, body)) setLines("");
+        }}
+      >
+        <label htmlFor="lines">Paste a list, one per line</label>
+        <textarea
+          id="lines"
+          rows={6}
+          required
+          value={lines}
+          onChange={(event) => setLines(event.target.value)}
+        />
+        <label>
+          Save as
+          <select value={kind} onChange={(event) => setKind(event.target.value)}>
+            <option value="examples">Training examples</option>
+            <option value="words">Bad words</option>
+          </select>
+        </label>
+        {kind === "words" ? (
+          <small>
+            Words in Latin letters, English or Khmer, match as whole words only. Words in Khmer
+            script match anywhere.
+          </small>
+        ) : (
+          <div className="row">
+            <LanguageAndLabel lang={lang} setLang={setLang} label={label} setLabel={setLabel} />
+          </div>
+        )}
+        <button disabled={busy}>Add all</button>
+      </form>
+      <form className="file">
+        <label htmlFor="csv">
+          Or upload training examples as a CSV file with the columns text, lang and label
+        </label>
+        <input
+          id="csv"
+          type="file"
+          accept=".csv,text/csv"
+          disabled={busy}
+          onChange={async (event) => {
+            const input = event.target;
+            const [file] = input.files;
+            if (file) await save("examples/import-csv", { csv: await file.text() });
+            input.value = ""; // so the same file can be chosen again after fixing it
+          }}
+        />
+      </form>
+      <p role="status">{done}</p>
+    </section>
   );
 }
 
@@ -151,20 +261,7 @@ function Examples({ examples, send, busy, download }) {
           onChange={(event) => setText(event.target.value)}
         />
         <div className="row">
-          <label>
-            Language
-            <select value={lang} onChange={(event) => setLang(event.target.value)}>
-              <option value="km">Khmer</option>
-              <option value="en">English</option>
-            </select>
-          </label>
-          <label>
-            This is
-            <select value={label} onChange={(event) => setLabel(event.target.value)}>
-              <option value="1">Rude</option>
-              <option value="0">Fine</option>
-            </select>
-          </label>
+          <LanguageAndLabel lang={lang} setLang={setLang} label={label} setLabel={setLabel} />
         </div>
         <button disabled={busy}>Add example</button>
       </form>
@@ -173,7 +270,10 @@ function Examples({ examples, send, busy, download }) {
         {examples.map((item) => (
           <li key={item.text}>
             <span>
-              {item.text} <small>{item.label ? "Rude" : "Fine"}</small>
+              {item.text}{" "}
+              <small>
+                {item.label ? "Rude" : "Fine"}, {LANGUAGES[item.lang]}
+              </small>
             </span>
             <button
               disabled={busy}

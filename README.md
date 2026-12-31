@@ -29,7 +29,7 @@ web/             front end (React): check page and admin page
 api/             back end: public API, admin routes, word list, storage
 model_service/   AI: text clean-up, training, and the internal scoring service
 notebooks/       fine-tune XLM-R on a free Colab or Kaggle GPU
-data/seed.csv    example sentences: text, lang (en/km), label (1 = rude)
+data/seed.csv    example sentences: text, lang (en, km, km-latn), label (1 = rude)
 tests/           tests for the API, the admin routes and the model
 docs/            architecture and roadmap, hosting guide
 app.py           the API as a free Hugging Face Space
@@ -98,6 +98,17 @@ your app's server, not from browser code, so the key stays secret.
 ## Teach it Khmer
 
 For quick results, add rude Khmer words on the admin page: they work at once.
+
+To add many at once, paste a list there (one per line), or upload a CSV of examples:
+
+```csv
+text,lang,label
+អរគុណច្រើន,km,0
+you are an idiot,en,1
+```
+
+`lang` is `en`, `km` (Khmer script) or `km-latn` (Khmer typed in Latin letters). `label` is
+`1` for rude, `0` for fine. In Excel, save as "CSV UTF-8", or the Khmer text is lost.
 
 To teach the model itself, add labelled examples there and download `examples.csv`. Then
 open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb) in Colab or Kaggle
