@@ -9,6 +9,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
+from api import bulk
 from api.store import AlreadyExists, Store
 from model_service.normalize import clean
 
@@ -38,6 +39,7 @@ def visible(text: str) -> str:
 
 Word = Annotated[str, StringConstraints(max_length=100), AfterValidator(visible)]
 Text = Annotated[str, StringConstraints(max_length=2000), AfterValidator(visible)]
+Bulk = Annotated[str, StringConstraints(max_length=5_000_000)]
 
 
 class NewWord(BaseModel):
@@ -46,8 +48,22 @@ class NewWord(BaseModel):
 
 class NewExample(BaseModel):
     text: Text
-    lang: Literal["en", "km"]
+    lang: bulk.Lang
     label: Literal[0, 1]
+
+
+class ManyWords(BaseModel):
+    lines: Bulk
+
+
+class ManyExamples(BaseModel):
+    lines: Bulk
+    lang: bulk.Lang
+    label: Literal[0, 1]
+
+
+class CsvExamples(BaseModel):
+    csv: Bulk
 
 
 class Remove(BaseModel):
@@ -89,14 +105,44 @@ def data(store: StoreDep) -> dict:
 
 @router.post("/words")
 def add_word(body: NewWord, store: StoreDep) -> dict:
-    saving(store.add_word, body.word)
+    saving(store.add, "words", bulk.word_row(body.word))
     return everything(store)
 
 
 @router.post("/examples")
 def add_example(body: NewExample, store: StoreDep) -> dict:
-    saving(store.add_example, body.text, body.lang, body.label)
+    saving(store.add, "examples", bulk.example_row(body.text, body.lang, body.label))
     return everything(store)
+
+
+def save_many(store: Store, name: str, parsed: bulk.Parsed) -> dict:
+    added = saving(store.add_many, name, parsed.rows)
+    result = {
+        "added": added,
+        "duplicates": len(parsed.rows) - added,
+        "blank": parsed.blank,
+        "invalid": parsed.invalid,
+    }
+    return {**everything(store), "result": result}
+
+
+@router.post("/words/import")
+def import_words(body: ManyWords, store: StoreDep) -> dict:
+    return save_many(store, "words", bulk.parse_words(body.lines))
+
+
+@router.post("/examples/import")
+def import_examples(body: ManyExamples, store: StoreDep) -> dict:
+    return save_many(store, "examples", bulk.parse_examples(body.lines, body.lang, body.label))
+
+
+@router.post("/examples/import-csv")
+def import_csv(body: CsvExamples, store: StoreDep) -> dict:
+    try:
+        parsed = bulk.parse_csv(body.csv)
+    except bulk.BadFile as error:
+        raise HTTPException(400, str(error)) from None
+    return save_many(store, "examples", parsed)
 
 
 @router.post("/{name}/remove")

@@ -30,3 +30,4 @@ li span { overflow-wrap: anywhere; }
 .rude progress { accent-color: var(--bad); }
 .fine strong { color: var(--good); }
 .fine progress { accent-color: var(--good); }
+.file { margin-top: 1.5rem; }
