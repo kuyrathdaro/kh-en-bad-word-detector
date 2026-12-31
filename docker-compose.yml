@@ -1,0 +1,19 @@
+services:
+  model:
+    build:
+      context: .
+      dockerfile: model_service/Dockerfile
+    # No published port: only the API can reach it.
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      MODEL_URL: http://model:8001
+      API_KEY: ${API_KEY:-}
+      THRESHOLD: ${THRESHOLD:-0.5}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - model

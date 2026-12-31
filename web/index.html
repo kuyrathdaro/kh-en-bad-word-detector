@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khmer/English bad word detector</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Bad word detector</h1>
+    <p>Type a message in Khmer or English.</p>
+    <form id="form">
+      <label for="text">Message</label>
+      <textarea id="text" rows="4" maxlength="2000" required></textarea>
+      <label for="key">API key <small>(leave empty if the server has none)</small></label>
+      <input id="key" type="password" autocomplete="off">
+      <button>Check</button>
+    </form>
+    <p id="result" role="status"></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
