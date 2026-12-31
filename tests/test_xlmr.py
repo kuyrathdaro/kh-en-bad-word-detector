@@ -1,0 +1,114 @@
+"""Uses a tiny random XLM-R, so no download. test_real_model.py covers the real one."""
+
+import json
+from pathlib import Path
+
+import pytest
+import sentencepiece
+import torch
+from fastapi.testclient import TestClient
+from tokenizers import Tokenizer, models, pre_tokenizers, processors
+from transformers import (
+    AutoTokenizer,
+    PreTrainedTokenizerFast,
+    XLMRobertaConfig,
+    XLMRobertaForSequenceClassification,
+)
+
+from model_service.app import app
+from model_service.finetune import finetune
+from model_service.train import load_rows
+from model_service.xlmr import XlmrModel, toxic_logit
+
+SEED_PATH = Path(__file__).parent.parent / "data" / "seed.csv"
+
+
+def make_tiny(folder, num_labels):
+    torch.manual_seed(0)
+    chars = sorted({c for r in load_rows(SEED_PATH) for c in r["text"]})
+    vocab = {t: i for i, t in enumerate(["<s>", "<pad>", "</s>", "<unk>", *chars])}
+    tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Split("", "isolated")
+    tokenizer.post_processor = processors.TemplateProcessing(
+        single="<s> $A </s>", special_tokens=[("<s>", 0), ("</s>", 2)]
+    )
+    PreTrainedTokenizerFast(
+        tokenizer_object=tokenizer,
+        bos_token="<s>",
+        eos_token="</s>",
+        pad_token="<pad>",
+        unk_token="<unk>",
+    ).save_pretrained(folder)
+    config = XLMRobertaConfig(
+        vocab_size=len(vocab),
+        hidden_size=32,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=64,
+        max_position_embeddings=300,
+        num_labels=num_labels,
+    )
+    XLMRobertaForSequenceClassification(config).save_pretrained(folder)
+    return str(folder)
+
+
+def test_toxic_logit_for_each_kind_of_model():
+    logits = torch.tensor([[1.0, 3.0, 5.0]])
+    one = XLMRobertaConfig(num_labels=1)
+    two = XLMRobertaConfig(num_labels=2)
+    many = XLMRobertaConfig(id2label={0: "insult", 1: "toxicity", 2: "threat"})
+    unknown = XLMRobertaConfig(id2label={0: "a", 1: "b", 2: "c"})
+    assert toxic_logit(logits[:, :1], one).item() == 1
+    pair = logits[:, :2]
+    softmax = torch.softmax(pair, dim=1)[0, 1].item()
+    assert torch.sigmoid(toxic_logit(pair, two)).item() == pytest.approx(softmax)
+    assert toxic_logit(logits, many).item() == 3
+    with pytest.raises(ValueError):
+        toxic_logit(logits, unknown)
+
+
+def test_long_text_is_scored_to_the_end(tmp_path):
+    model = XlmrModel(make_tiny(tmp_path / "tiny", 1))
+    seen = []
+    model.model.register_forward_pre_hook(
+        lambda module, args, kwargs: seen.append(kwargs["input_ids"]), with_kwargs=True
+    )
+    model.score("a" * 600 + "z")
+    z = model.tokenizer.convert_tokens_to_ids("z")
+    assert seen[0].shape[0] > 1
+    assert (seen[0] == z).any()
+
+
+@pytest.mark.parametrize("num_labels", [1, 2])
+def test_finetune_learns_saves_and_serves(tmp_path, monkeypatch, num_labels):
+    tiny = make_tiny(tmp_path / "tiny", num_labels)
+    out = tmp_path / "tuned"
+    summary = finetune(SEED_PATH, out, base=tiny, epochs=40, lr=5e-3)
+    assert set(summary["xlmr_after"]) == {"en", "km"}
+    assert json.loads((out / "metrics.json").read_text()) == summary
+
+    monkeypatch.setenv("MODEL", str(out))
+    with TestClient(app) as client:
+        rude = client.post("/predict", json={"text": "you are an idiot"}).json()
+        polite = client.post("/predict", json={"text": "thank you for inviting us"}).json()
+    assert rude["model_version"] == "tuned"
+    assert rude["score"] > polite["score"]
+
+
+def test_finetune_refuses_test_messages_seen_in_training(tmp_path):
+    with pytest.raises(ValueError, match="also in the training data"):
+        finetune(SEED_PATH, tmp_path / "out", test=SEED_PATH)
+
+
+def test_sentencepiece_tokenizer_loads(tmp_path):
+    """The real XLM-R ships only this file format, which needs extra packages to read."""
+    sentencepiece.SentencePieceTrainer.train(
+        sentence_iterator=iter([r["text"] for r in load_rows(SEED_PATH)] * 5),
+        model_prefix=str(tmp_path / "sentencepiece.bpe"),
+        vocab_size=150,
+        hard_vocab_limit=False,
+        minloglevel=2,
+    )
+    XLMRobertaConfig().save_pretrained(tmp_path)
+    tokens = AutoTokenizer.from_pretrained(tmp_path)("អាល្ងង់").input_ids
+    assert len(tokens) > 2
