@@ -112,3 +112,11 @@ def test_sentencepiece_tokenizer_loads(tmp_path):
     XLMRobertaConfig().save_pretrained(tmp_path)
     tokens = AutoTokenizer.from_pretrained(tmp_path)("អាល្ងង់").input_ids
     assert len(tokens) > 2
+
+
+def test_finetune_accepts_a_language_with_a_single_message(tmp_path):
+    data = tmp_path / "data.csv"
+    data.write_text(SEED_PATH.read_text(encoding="utf-8") + "ah chkuot,km-latn,1\n", "utf-8")
+    base = make_tiny(tmp_path / "tiny", 1)
+    summary = finetune(data, tmp_path / "out", base=base, epochs=1)
+    assert summary["trained_on"] == 33

@@ -7,6 +7,7 @@ python -m model_service.finetune --data data/private/messages.csv
 import argparse
 import json
 import random
+from collections import Counter
 from pathlib import Path
 
 import torch
@@ -97,9 +98,14 @@ def finetune(
         if any(clean(r["text"]) in seen for r in test_rows):
             raise ValueError("some test messages are also in the training data")
     else:
+        # Test on every language and label that has at least 2 messages; one alone can only train.
+        groups = Counter(r["lang"] + r["label"] for r in rows)
+        single = [r for r in rows if groups[r["lang"] + r["label"]] == 1]
+        rest = [r for r in rows if groups[r["lang"] + r["label"]] > 1]
         train_rows, test_rows = train_test_split(
-            rows, test_size=0.2, random_state=0, stratify=[r["lang"] + r["label"] for r in rows]
+            rest, test_size=0.2, random_state=0, stratify=[r["lang"] + r["label"] for r in rest]
         )
+        train_rows += single
 
     baseline = build_pipeline().fit(
         [r["text"] for r in train_rows], [int(r["label"]) for r in train_rows]

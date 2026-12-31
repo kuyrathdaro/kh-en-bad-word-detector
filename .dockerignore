@@ -3,3 +3,5 @@
 artifacts
 data/private
 **/__pycache__
+web/node_modules
+web/dist

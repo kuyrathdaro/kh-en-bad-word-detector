@@ -10,6 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -17,7 +24,6 @@ jobs:
           cache-dependency-path: "**/requirements*.txt"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
-      - run: docker compose build
 
   real-model:
     runs-on: ubuntu-latest
@@ -34,3 +40,59 @@ jobs:
           key: hf-${{ hashFiles('model_service/xlmr.py') }}
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -m real_model -s
+
+  # The container as it is deployed, with the real model inside.
+  container:
+    runs-on: ubuntu-latest
+    env:
+      API_KEY: ci-only-key
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
+      - run: docker compose up -d
+      - name: Rude and polite English get the right answer
+        run: |
+          check() {
+            curl -s localhost:8000/v1/check -H "Content-Type: application/json" \
+              -H "X-API-Key: $API_KEY" -d "{\"text\": \"$1\"}"
+          }
+          for i in $(seq 60); do
+            check "hello" | grep -q score && break
+            sleep 2
+          done
+          echo "ready after about $((i * 2)) seconds"
+          check "you are a stupid idiot" | tee /dev/stderr | grep -q '"flagged":true'
+          check "thank you for inviting us" | tee /dev/stderr | grep -q '"flagged":false'
+          curl -sf localhost:8000/ | grep -q "bad word detector"
+      - if: always()
+        run: |
+          docker stats --no-stream
+          docker images
+          docker compose logs --tail 50
+
+  # app.py as the Hugging Face Space runs it, with the real model but no GPU.
+  space:
+    runs-on: ubuntu-latest
+    env:
+      API_KEY: ci-only-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('model_service/xlmr.py') }}
+      - run: pip install -r requirements.txt spaces gradio==$(sed -n 's/^sdk_version. //p' README.md)
+      - name: Rude and polite English get the right answer
+        run: |
+          python app.py &
+          curl -sf --retry 60 --retry-delay 2 --retry-all-errors localhost:7860/health
+          check() {
+            curl -s localhost:7860/v1/check -H "Content-Type: application/json" \
+              -H "X-API-Key: $API_KEY" -d "{\"text\": \"$1\"}"
+          }
+          check "you are a stupid idiot" | tee /dev/stderr | grep -q '"flagged":true'
+          check "thank you for inviting us" | tee /dev/stderr | grep -q '"flagged":false'
+          curl -sf localhost:7860/ | grep -qi gradio
