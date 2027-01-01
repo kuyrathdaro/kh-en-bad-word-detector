@@ -16,7 +16,13 @@ from transformers import (
 )
 
 from model_service.app import app
-from model_service.finetune import _compute_pos_weight, _use_bf16, finetune, fit
+from model_service.finetune import (
+    _compute_pos_weight,
+    _use_bf16,
+    finetune,
+    fit,
+    restore_decayed_embeddings,
+)
 from model_service.train import load_rows
 from model_service.xlmr import XlmrModel, toxic_logit
 
@@ -287,4 +293,60 @@ def test_finetune_records_best_epoch_and_restores_best_weights(tmp_path, monkeyp
     for name, param in model.model.state_dict().items():
         assert torch.equal(param.cpu(), snapshots[0][name])
     assert any(not torch.equal(snapshots[0][k], snapshots[1][k]) for k in snapshots[0])
+
+
+def test_restore_decayed_embeddings_replaces_only_decayed_rows(tmp_path):
+    donor_dir = make_tiny(tmp_path / "donor", 1)
+    donor_xlmr = XlmrModel(donor_dir)
+    donor_emb = donor_xlmr.model.get_input_embeddings().weight.detach().clone()
+
+    target = XlmrModel(donor_dir)
+    emb = target.model.get_input_embeddings().weight
+    pad_id = target.model.config.pad_token_id
+    with torch.no_grad():
+        emb[pad_id].zero_()
+        emb[4].mul_(1e-4)
+        emb[5].mul_(1e-4)
+        emb[6].mul_(0.95)
+        emb[7].mul_(0.95)
+
+    restored = restore_decayed_embeddings(target.model, donor=donor_dir)
+    assert restored == 2
+    after = target.model.get_input_embeddings().weight.detach()
+    assert torch.allclose(after[4], donor_emb[4])
+    assert torch.allclose(after[5], donor_emb[5])
+    assert torch.allclose(after[6], donor_emb[6] * 0.95)
+    assert torch.allclose(after[7], donor_emb[7] * 0.95)
+    assert torch.count_nonzero(after[pad_id]).item() == 0
+
+
+def test_finetune_restores_embeddings_and_skips_embedding_weight_decay(tmp_path):
+    donor_dir = make_tiny(tmp_path / "donor", 1)
+    base_dir = tmp_path / "base"
+    base_xlmr = XlmrModel(donor_dir)
+    with torch.no_grad():
+        emb = base_xlmr.model.get_input_embeddings().weight
+        emb[4:9].mul_(1e-4)
+    base_xlmr.model.save_pretrained(base_dir)
+    base_xlmr.tokenizer.save_pretrained(base_dir)
+
+    summary = finetune(
+        SEED_PATH, tmp_path / "out", base=str(base_dir), embedding_donor=donor_dir, epochs=1
+    )
+    assert summary["restored_embeddings"] == 5
+
+    # Unseen token embedding must stay bit-for-bit identical (no weight decay).
+    model = XlmrModel(donor_dir)
+    rows = load_rows(SEED_PATH)[:4]
+    used_ids = {
+        tid for r in rows for tid in model.tokenizer(r["text"])["input_ids"]
+    }
+    unused_id = next(
+        i for i in range(4, model.model.config.vocab_size) if i not in used_ids
+    )
+    before = model.model.get_input_embeddings().weight[unused_id].detach().clone()
+    fit(model, rows, epochs=2, batch_size=2, lr=1e-2)
+    after = model.model.get_input_embeddings().weight[unused_id].detach()
+    assert torch.equal(after, before)
+
 

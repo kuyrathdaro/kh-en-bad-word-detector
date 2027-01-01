@@ -12,6 +12,8 @@ from collections import Counter
 from pathlib import Path
 
 import torch
+from huggingface_hub import hf_hub_download
+from safetensors import safe_open
 from sklearn.metrics import precision_recall_fscore_support
 from sklearn.model_selection import train_test_split
 
@@ -21,6 +23,7 @@ from model_service.xlmr import BASE_MODEL, MAX_TOKENS, XlmrModel, toxic_logit
 
 
 THRESHOLDS = (0.3, 0.4, 0.5, 0.6, 0.7)
+EMBEDDING_DONOR = "FacebookAI/xlm-roberta-base"
 
 
 def measure(rows: list[dict], scores: list[float], threshold: float = 0.5) -> dict:
@@ -89,6 +92,46 @@ def split_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return train_rows, test_rows
 
 
+def restore_decayed_embeddings(
+    model, donor: str = EMBEDDING_DONOR, donor_file: str = "model.safetensors"
+) -> int:
+    donor_path = Path(donor) / donor_file if Path(donor).is_dir() else Path(hf_hub_download(donor, donor_file))
+    with safe_open(str(donor_path), framework="pt", device="cpu") as f:
+        keys = list(f.keys())
+        if "roberta.embeddings.word_embeddings.weight" in keys:
+            key = "roberta.embeddings.word_embeddings.weight"
+        else:
+            matches = [
+                k for k in keys if k == "word_embeddings.weight" or k.endswith(".word_embeddings.weight")
+            ]
+            if not matches:
+                raise KeyError(f"no word_embeddings.weight tensor found in {donor_path}")
+            key = matches[0]
+        donor_emb = f.get_tensor(key)
+
+    cur_emb = model.get_input_embeddings().weight
+    if donor_emb.shape != cur_emb.shape:
+        raise ValueError(
+            f"embedding shape mismatch: model {tuple(cur_emb.shape)} vs donor {tuple(donor_emb.shape)}"
+        )
+
+    cur_norms = cur_emb.detach().float().cpu().norm(dim=1)
+    donor_norms = donor_emb.float().norm(dim=1)
+    min_donor_norm = 0.25 * float(donor_norms.median().item())
+    decayed = (donor_norms > min_donor_norm) & (cur_norms < 0.5 * donor_norms)
+    pad_id = getattr(model.config, "pad_token_id", None)
+    if pad_id is not None and 0 <= pad_id < len(decayed):
+        decayed[pad_id] = False
+
+    restored = int(decayed.sum().item())
+    if restored:
+        with torch.no_grad():
+            cur_emb[decayed.to(cur_emb.device)] = donor_emb[decayed].to(
+                device=cur_emb.device, dtype=cur_emb.dtype
+            )
+    return restored
+
+
 def _use_bf16(device: torch.device) -> bool:
     if device.type != "cuda":
         return False
@@ -132,7 +175,7 @@ def fit(
     model, device = xlmr.model, xlmr.model.device
     steps = epochs * -(-len(rows) // batch_size)
     warmup = max(1, steps // 10)
-    no_decay = ("bias", "LayerNorm", "layer_norm")
+    no_decay = ("bias", "LayerNorm", "layer_norm", "word_embeddings")
     decay_params = []
     no_decay_params = []
     for name, param in model.named_parameters():
@@ -217,6 +260,7 @@ def finetune(
     epochs: int = 10,
     batch_size: int = 8,
     lr: float = 2e-5,
+    embedding_donor: str | None = None,
 ) -> dict:
     random.seed(0)
     torch.manual_seed(0)
@@ -242,6 +286,16 @@ def finetune(
         "baseline": measure(test_rows, list(baseline.predict_proba(texts)[:, 1])),
         "xlmr_before": measure(test_rows, [xlmr.score(t) for t in texts]),
     }
+    donor = (
+        EMBEDDING_DONOR
+        if (embedding_donor is None and base == BASE_MODEL)
+        else (embedding_donor or None)
+    )
+    if donor:
+        restored_embeddings = restore_decayed_embeddings(xlmr.model, donor)
+        print(f"restored {restored_embeddings} decayed word embeddings from {donor}")
+    else:
+        restored_embeddings = 0
     best_epoch = fit(xlmr, train_rows, epochs, batch_size, lr, eval_rows=test_rows)
     after_scores = [xlmr.score(t) for t in texts]
     metrics["xlmr_after"] = measure(test_rows, after_scores)
@@ -256,6 +310,7 @@ def finetune(
         "trained_on": len(train_rows),
         "epochs": epochs,
         "best_epoch": best_epoch,
+        "restored_embeddings": restored_embeddings,
         **metrics,
     }
     (out / "metrics.json").write_text(json.dumps(summary, indent=2))
@@ -274,4 +329,5 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=2e-5)
+    parser.add_argument("--embedding-donor", default=None)
     finetune(**vars(parser.parse_args()))
