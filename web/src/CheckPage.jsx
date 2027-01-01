@@ -9,8 +9,6 @@ const MAX_BATCH_LINES = 15;
 const DEFAULT_MODEL_URL = "https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator";
 const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
-const CAN_PASTE =
-  typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 
 function csvCell(value) {
   const s = String(value ?? "");
@@ -196,25 +194,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
     setBatchProgress({ done: 0, total: 0 });
   }
 
-  async function pasteFromClipboard(target) {
-    if (!CAN_PASTE) return;
-    try {
-      const clip = await navigator.clipboard.readText();
-      if (!clip) return;
-      if (target === "single") {
-        setText(clip.slice(0, MAX_LENGTH));
-        setResult(null);
-        setError("");
-      } else {
-        setBatchText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${clip}` : clip));
-        setBatchError("");
-      }
-    } catch {
-      if (target === "single") setError(t("clipboardDenied"));
-      else setBatchError(t("clipboardDenied"));
-    }
-  }
-
   async function copySafeWishes() {
     const safeLines = batchRows.filter((row) => !row.result.flagged).map((row) => row.text);
     if (!safeLines.length) return;
@@ -372,17 +351,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                   >
                     {t("clear")}
                   </button>
-                  {CAN_PASTE && (
-                    <button
-                      id="check-paste"
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={busy}
-                      onClick={() => pasteFromClipboard("single")}
-                    >
-                      {t("paste")}
-                    </button>
-                  )}
                 </div>
                 <div className="action-bar-right">
                   <span className="shortcut-hint">
@@ -663,17 +631,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                   >
                     {t("clear")}
                   </button>
-                  {CAN_PASTE && (
-                    <button
-                      id="batch-paste"
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={batchBusy}
-                      onClick={() => pasteFromClipboard("batch")}
-                    >
-                      {t("paste")}
-                    </button>
-                  )}
                 </div>
                 <div className="action-bar-right">
                   <span className="shortcut-hint">
