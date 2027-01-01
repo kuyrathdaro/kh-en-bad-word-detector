@@ -177,3 +177,40 @@ def test_notebook_is_valid_json_and_pins_sklearn():
                 line for line in cell["source"] if not line.lstrip().startswith(("!", "%"))
             ]
             compile("".join(py_lines), cell.get("id", "cell"), "exec")
+
+
+def test_cpu_scoring_does_not_probe_cuda_stream(tmp_path, monkeypatch):
+    import transformers.utils.import_utils as transformers_import_utils
+    from model_service.xlmr import guard_cuda_stream_probe
+
+    # Guard must already be installed and idempotent.
+    wrapped = transformers_import_utils.is_cuda_stream_capturing
+    guard_cuda_stream_probe()
+    assert transformers_import_utils.is_cuda_stream_capturing is wrapped
+
+    model = XlmrModel(make_tiny(tmp_path / "tiny", 1))
+
+    probed = []
+    monkeypatch.setattr(
+        torch.cuda, "is_current_stream_capturing", lambda: probed.append(True) or True
+    )
+
+    # Normal CPU process (CUDA uninitialized): must never probe CUDA.
+    monkeypatch.delenv("SPACES_ZERO_GPU", raising=False)
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    score = model.score("thank you for inviting us")
+    assert 0.0 <= score <= 1.0
+    assert probed == []
+
+    # GPU-less ZeroGPU parent process: must not probe even if is_initialized() is spoofed.
+    monkeypatch.setenv("SPACES_ZERO_GPU", "1")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    monkeypatch.setattr(torch.cuda, "is_initialized", lambda: True)
+    score = model.score("thank you for inviting us")
+    assert 0.0 <= score <= 1.0
+    assert probed == []
+
+    # Forked ZeroGPU worker with an attached GPU and initialized CUDA: delegates normally.
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-test-uuid")
+    assert transformers_import_utils.is_cuda_stream_capturing() is True
+    assert probed == [True]

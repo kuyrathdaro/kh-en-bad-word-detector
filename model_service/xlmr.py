@@ -1,11 +1,41 @@
 """XLM-R toxicity models: loading and scoring, shared by serving and fine-tuning."""
 
+import os
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+import transformers.utils.import_utils as transformers_import_utils
 
 from model_service.normalize import clean
+
+
+def guard_cuda_stream_probe() -> None:
+    """Avoid probing CUDA during CPU inference on Transformers v5+.
+
+    On Hugging Face ZeroGPU, API routes score on the CPU in the main process
+    before ZeroGPU forks a GPU worker for `@spaces.GPU`. Transformers v5's
+    `is_cuda_stream_capturing()` calls `torch.cuda.is_current_stream_capturing()`
+    even for CPU tensors, which poisons CUDA in the GPU-less parent so later
+    forked workers fail with `RuntimeError: No CUDA GPUs are available`.
+    """
+    original = getattr(transformers_import_utils, "is_cuda_stream_capturing", None)
+    if original is None or getattr(original, "_zerogpu_safe", False):
+        return
+
+    def _safe_is_cuda_stream_capturing(*args, **kwargs) -> bool:
+        if os.getenv("SPACES_ZERO_GPU") == "1" and not os.getenv("CUDA_VISIBLE_DEVICES"):
+            return False
+        if not torch.cuda.is_initialized():
+            return False
+        return original(*args, **kwargs)
+
+    _safe_is_cuda_stream_capturing._zerogpu_safe = True
+    transformers_import_utils.is_cuda_stream_capturing = _safe_is_cuda_stream_capturing
+
+
+guard_cuda_stream_probe()
+
+from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: E402
 
 BASE_MODEL = "unitary/multilingual-toxic-xlm-roberta"
 MAX_TOKENS = 256
