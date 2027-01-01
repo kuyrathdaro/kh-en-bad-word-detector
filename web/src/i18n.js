@@ -35,6 +35,14 @@ export const SAMPLES = [
   },
 ];
 
+export const BATCH_SAMPLE_TEXT = [
+  "សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល",
+  "choun por kou svami pheriya thmey mean sok pheab laor",
+  "Wishing you and your cute dog a happy life!",
+  "You are such a dog, get lost",
+  "អាឆ្កែ",
+].join("\n");
+
 export const TRANSLATIONS = {
   en: {
     brand: "Khmer/English Wish Moderator",
@@ -216,6 +224,20 @@ export const TRANSLATIONS = {
     wishReady: "wish ready",
     wordListBlocked: "Word list",
     aiModelEvaluated: "AI model",
+    modeSingle: "Single wish",
+    modeBatch: "Multiple wishes",
+    batchInputLabel: "Wishes to check (one per line, up to 15)",
+    batchPlaceholder: "Type or paste multiple wishes, one per line…",
+    batchTryExamples: "Load example list",
+    batchCheckAll: "Check all",
+    batchResultsTitle: "Batch results",
+    batchEmptySub:
+      "Type or paste a list of wishes (one per line) or load the example list to check up to 15 wishes at once.",
+    batchFilterAll: "All",
+    batchFilterFlagged: "Rude",
+    batchFilterSafe: "Safe",
+    batchNoFilterMatch: "No wishes match this filter.",
+    batchCheckedCount: "checked",
   },
   km: {
     brand: "កម្មវិធីពិនិត្យពាក្យជូនពរ",
@@ -231,7 +253,7 @@ export const TRANSLATIONS = {
     // CheckPage
     checkTitle: "ពិនិត្យពាក្យជូនពរ",
     checkSubtitle:
-      "សរសេរ ឬបញ្ចូលសារជូនពរជាភាសាខ្មែរ អង់គ្លេស ឬខ្មែរឡាតាំង ដើម្បីពិនិត្យថាសុភាព ឬមិនសមរម្យមុននឹងបង្ហោះ។",
+      "សរសេរ ឬបញ្ចូលពាក្យជូនពរជាភាសាខ្មែរ អង់គ្លេស ឬខ្មែរឡាតាំង ដើម្បីពិនិត្យមើលថា មានពាក្យមិនសមរម្យ ឬអត់។",
     wishMessage: "សារជូនពរ",
     wishPlaceholder: "សរសេរ ឬបញ្ចូលសារជូនពរជាភាសាខ្មែរ អង់គ្លេស ឬខ្មែរឡាតាំង…",
     tryExample: "សាកល្បងឧទាហរណ៍៖",
@@ -397,6 +419,20 @@ export const TRANSLATIONS = {
     wishReady: "សារត្រៀមសាកល្បង",
     wordListBlocked: "បញ្ជីពាក្យ",
     aiModelEvaluated: "ម៉ូដែល AI",
+    modeSingle: "សារមួយ",
+    modeBatch: "ច្រើនសារ",
+    batchInputLabel: "បញ្ជីសារជូនពរ (មួយជួរមួយសារ អតិបរមា 15)",
+    batchPlaceholder: "សរសេរ ឬបញ្ចូលសារជូនពរច្រើន (មួយជួរមួយសារ)…",
+    batchTryExamples: "សាកល្បងឧទាហរណ៍ច្រើនសារ",
+    batchCheckAll: "ពិនិត្យទាំងអស់",
+    batchResultsTitle: "លទ្ធផលពិនិត្យទាំងអស់",
+    batchEmptySub:
+      "សរសេរ ឬបញ្ចូលបញ្ជីសារជូនពរ (មួយជួរមួយសារ) ឬចុចឧទាហរណ៍ ដើម្បីពិនិត្យរហូតដល់ 15 សារក្នុងពេលតែមួយ។",
+    batchFilterAll: "ទាំងអស់",
+    batchFilterFlagged: "មិនសមរម្យ",
+    batchFilterSafe: "សុភាព",
+    batchNoFilterMatch: "គ្មានសារដែលត្រូវនឹងការជ្រើសរើសនេះទេ។",
+    batchCheckedCount: "បានពិនិត្យ",
   },
 };
 
