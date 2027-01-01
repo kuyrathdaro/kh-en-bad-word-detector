@@ -162,5 +162,18 @@ def test_notebook_is_valid_json_and_pins_sklearn():
     raw = nb_path.read_text(encoding="utf-8")
     nb = json.loads(raw)
     sources = "\n".join("".join(cell["source"]) for cell in nb["cells"])
-    assert "scikit-learn==1.10.0" in sources
+    for pin in (
+        "transformers==5.27.1",
+        "scikit-learn==1.10.0",
+        "sentencepiece==0.2.3",
+        "protobuf==7.37.1",
+    ):
+        assert pin in sources
+    assert re.search(r"[\u0e00-\u0e7f]", raw) is None
     assert re.search(r"\bhf_[A-Za-z0-9]{10,}\b", raw) is None
+    for cell in nb["cells"]:
+        if cell["cell_type"] == "code":
+            py_lines = [
+                line for line in cell["source"] if not line.lstrip().startswith(("!", "%"))
+            ]
+            compile("".join(py_lines), cell.get("id", "cell"), "exec")
