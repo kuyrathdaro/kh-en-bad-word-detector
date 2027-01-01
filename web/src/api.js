@@ -15,7 +15,7 @@ export async function call(path, { body, password } = {}) {
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not reach the detector. It may be waking up: try again in a minute.");
+    throw new Error("Could not reach the wish moderator API. It may be waking up — try again in a minute.");
   }
   if (response.ok) return response;
   if (response.status === 422) throw new Error("That text is empty or too long.");
