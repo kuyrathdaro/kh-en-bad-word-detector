@@ -348,6 +348,9 @@ export default function CheckPage({ t }) {
                         ? t("layerAiModelSkipped")
                         : `${t("aiModelEvaluated")} (${percent}%)`}
                     </span>
+                    {result.model_version && (
+                      <span className="mono-badge layer-model-badge">{result.model_version}</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -399,6 +402,52 @@ export default function CheckPage({ t }) {
           </ul>
         </section>
       )}
+
+      <aside className="notice-strip" aria-label={t("accuracyNoticeTitle")}>
+        <div className="notice-item">
+          <div className="notice-icon" aria-hidden="true">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </div>
+          <div className="notice-copy">
+            <strong>{t("privacyNoticeTitle")}</strong>
+            <p>{t("privacyNoticeBody")}</p>
+          </div>
+        </div>
+        <div className="notice-item">
+          <div className="notice-icon is-warning" aria-hidden="true">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 8v4" />
+              <path d="M12 16h.01" />
+            </svg>
+          </div>
+          <div className="notice-copy">
+            <strong>{t("accuracyNoticeTitle")}</strong>
+            <p>{t("accuracyNoticeBody")}</p>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }
