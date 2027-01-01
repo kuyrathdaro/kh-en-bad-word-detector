@@ -24,7 +24,7 @@ word list with a fine-tuned XLM-RoBERTa model, served over HTTP with a public ch
 **[Hugging Face Space](https://huggingface.co/spaces/kuyrathdaro/kh-en-wish-moderator)** ·
 **[Retrain in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-wish-moderator/blob/main/notebooks/finetune_xlmr.ipynb)**
 
-![Khmer/English Wish Moderator demo](docs/demo.gif)
+![Khmer/English Wish Moderator demo](https://raw.githubusercontent.com/kuyrathdaro/kh-en-wish-moderator/main/docs/demo.gif)
 
 (The block at the top of this file is settings for Hugging Face Spaces.)
 

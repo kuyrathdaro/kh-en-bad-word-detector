@@ -50,13 +50,11 @@ Set it up once. A phone browser is enough.
    variables, then Actions. On the **Secrets** tab add `HF_SPACE_TOKEN` and paste the token.
 3. **Name the Space.** On the **Variables** tab next to it add `HF_SPACE` with your Hugging
    Face name and the Space's name, for example `your-name/your-space`, not the full link.
-4. **Do the first copy.** Open the Actions tab, choose **Copy to Hugging Face Space**, press
-   **Run workflow**, tick **Replace everything in the Space** and run it. The tick is needed
-   once, because a new Space starts with placeholder files.
+4. **Do the first copy.** Open the Actions tab, choose **Copy to Hugging Face Space**, and press
+   **Run workflow**.
 
-From then on every merge goes online by itself, without the tick. If someone edits files
-directly in the Space, the next copy fails instead of overwriting them; run it with the tick
-to replace them. To pause deploys, delete the `HF_SPACE` variable.
+From then on every merge to `main` uploads the latest files to the Space via the Hugging Face
+Hub API (skipping `.github/` and `docs/*.gif`). To pause deploys, delete the `HF_SPACE` variable.
 
 ## 2. Netlify: the pages
 
@@ -66,7 +64,7 @@ to replace them. To pause deploys, delete the `HF_SPACE` variable.
 3. Back in the Space, add the variable `WEB_ORIGINS` with the site's address, for example
    `https://your-site.netlify.app`. Without it, browsers block the pages from using the API.
 
-The admin page is at `https://your-site.netlify.app/#admin`.
+The admin page is at `https://your-site.netlify.app/admin` (`#admin` also works).
 
 ## 3. The wedding site
 

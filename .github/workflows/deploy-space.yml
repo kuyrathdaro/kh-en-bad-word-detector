@@ -5,11 +5,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      replace:
-        description: Replace everything in the Space (needed the first time)
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency: deploy-space
@@ -19,15 +14,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          fetch-depth: 0
-      # Without "replace", git refuses to overwrite changes made directly in the Space.
-      - name: Push to the Space
+          python-version: "3.13"
+      - run: pip install --quiet huggingface_hub
+      - name: Upload to the Space
         env:
           HF_SPACE: ${{ vars.HF_SPACE }}
           HF_SPACE_TOKEN: ${{ secrets.HF_SPACE_TOKEN }}
-          FORCE: ${{ inputs.replace && '--force' || '' }}
         run: |
-          git config credential.https://huggingface.co.helper \
-            '!f() { echo "username=${HF_SPACE%%/*}"; echo "password=$HF_SPACE_TOKEN"; }; f'
-          git push $FORCE "https://huggingface.co/spaces/$HF_SPACE" HEAD:main
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_SPACE_TOKEN"])
+          api.upload_folder(
+              repo_id=os.environ["HF_SPACE"],
+              repo_type="space",
+              folder_path=".",
+              ignore_patterns=[".github/**", "docs/*.gif"],
+              delete_patterns="*",
+              commit_message=f"Sync from GitHub ({os.environ['GITHUB_SHA'][:7]})",
+          )
+          PY
