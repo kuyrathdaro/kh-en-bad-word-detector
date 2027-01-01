@@ -56,4 +56,8 @@ page = gr.Interface(
 app = gr.mount_gradio_app(main.app, page, path="/", run_history=False)
 
 if __name__ == "__main__":
+    # ZeroGPU stops a Space that does not report its GPU function at start. Versions of
+    # spaces before 0.52 report only from Gradio's launch(), which is not used here.
+    if spaces.config.Config.zero_gpu and not hasattr(spaces.zero, "ZeroGPUMiddleware"):
+        spaces.zero.startup()
     uvicorn.run(app, host="0.0.0.0", port=7860, access_log=False)
