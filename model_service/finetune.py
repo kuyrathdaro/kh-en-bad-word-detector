@@ -6,6 +6,7 @@ python -m model_service.finetune --data data/private/messages.csv
 
 import argparse
 import json
+import math
 import random
 from collections import Counter
 from pathlib import Path
@@ -88,21 +89,75 @@ def split_rows(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return train_rows, test_rows
 
 
-def fit(xlmr: XlmrModel, rows: list[dict], epochs: int, batch_size: int, lr: float) -> None:
+def _use_bf16(device: torch.device) -> bool:
+    if device.type != "cuda":
+        return False
+    try:
+        return bool(torch.cuda.is_bf16_supported(including_emulation=False))
+    except TypeError:
+        return torch.cuda.get_device_capability(device)[0] >= 8
+
+
+def _compute_pos_weight(rows: list[dict], device: torch.device) -> torch.Tensor | None:
+    positives = sum(int(r["label"]) for r in rows)
+    negatives = len(rows) - positives
+    if not positives or not negatives:
+        return None
+    ratio = negatives / positives
+    if 0.5 <= ratio <= 2.0:
+        return None
+    return torch.tensor([min(max(ratio, 0.1), 10.0)], device=device)
+
+
+def _eval_metrics(rows: list[dict], scores: list[float]) -> tuple[float, float, dict]:
+    per_lang = measure(rows, scores, threshold=0.5)
+    macro_f1 = sum(m["f1"] for m in per_lang.values()) / max(1, len(per_lang))
+    total_bce = 0.0
+    for row, score in zip(rows, scores):
+        y = float(row["label"])
+        p = min(max(score, 1e-6), 1.0 - 1e-6)
+        total_bce += -(y * math.log(p) + (1.0 - y) * math.log(1.0 - p))
+    bce = total_bce / max(1, len(rows))
+    return macro_f1, -bce, per_lang
+
+
+def fit(
+    xlmr: XlmrModel,
+    rows: list[dict],
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    eval_rows: list[dict] | None = None,
+) -> int | None:
     model, device = xlmr.model, xlmr.model.device
     steps = epochs * -(-len(rows) // batch_size)
     warmup = max(1, steps // 10)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    no_decay = ("bias", "LayerNorm", "layer_norm")
+    decay_params = []
+    no_decay_params = []
+    for name, param in model.named_parameters():
+        if not param.requires_grad:
+            continue
+        if param.ndim < 2 or any(part in name for part in no_decay):
+            no_decay_params.append(param)
+        else:
+            decay_params.append(param)
+    optimizer = torch.optim.AdamW(
+        [
+            {"params": decay_params, "weight_decay": 0.01},
+            {"params": no_decay_params, "weight_decay": 0.0},
+        ],
+        lr=lr,
+    )
     schedule = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda s: min((s + 1) / warmup, (steps - s) / max(1, steps - warmup))
+        optimizer,
+        lambda s: max(0.0, min((s + 1) / warmup, (steps - s) / max(1, steps - warmup))),
     )
-    use_amp = device.type == "cuda"
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    positives = sum(int(r["label"]) for r in rows)
-    negatives = len(rows) - positives
-    pos_weight = (
-        torch.tensor([negatives / positives], device=device) if positives and negatives else None
-    )
+    use_bf16 = _use_bf16(device)
+    pos_weight = _compute_pos_weight(rows, device)
+    best_key: tuple[float, float] | None = None
+    best_epoch: int | None = None
+    best_state: dict[str, torch.Tensor] | None = None
     model.train()
     optimizer.zero_grad(set_to_none=True)
     for epoch in range(epochs):
@@ -118,25 +173,39 @@ def fit(xlmr: XlmrModel, rows: list[dict], epochs: int, batch_size: int, lr: flo
                 return_tensors="pt",
             ).to(device)
             labels = torch.tensor([float(r["label"]) for r in batch], device=device)
-            with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
                 logits = model(
                     input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"]
                 ).logits
             loss = torch.nn.functional.binary_cross_entropy_with_logits(
                 toxic_logit(logits, model.config).float(), labels, pos_weight=pos_weight
             )
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
+            loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            scale_before = scaler.get_scale()
-            scaler.step(optimizer)
-            scaler.update()
-            if not use_amp or scaler.get_scale() >= scale_before:
-                schedule.step()
+            optimizer.step()
+            schedule.step()
             optimizer.zero_grad(set_to_none=True)
             total += loss.item() * len(batch)
-        print(f"epoch {epoch + 1}/{epochs}: loss {total / len(rows):.4f}")
+        if eval_rows:
+            model.eval()
+            eval_scores = [xlmr.score(r["text"]) for r in eval_rows]
+            macro_f1, neg_bce, per_lang = _eval_metrics(eval_rows, eval_scores)
+            key = (round(macro_f1, 6), neg_bce)
+            is_best = best_key is None or key > best_key
+            if is_best:
+                best_key = key
+                best_epoch = epoch + 1
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            lang_summary = ", ".join(f"{lang} f1={m['f1']:.3f}" for lang, m in per_lang.items())
+            marker = " *best*" if is_best else ""
+            print(f"epoch {epoch + 1}/{epochs}: loss {total / len(rows):.4f} | {lang_summary}{marker}")
+            model.train()
+        else:
+            print(f"epoch {epoch + 1}/{epochs}: loss {total / len(rows):.4f}")
+    if best_state is not None:
+        model.load_state_dict(best_state)
     model.eval()
+    return best_epoch
 
 
 def finetune(
@@ -145,12 +214,14 @@ def finetune(
     test: Path | None = None,
     base: str = BASE_MODEL,
     revision: str = "main",
-    epochs: int = 3,
-    batch_size: int = 16,
+    epochs: int = 10,
+    batch_size: int = 8,
     lr: float = 2e-5,
 ) -> dict:
     random.seed(0)
     torch.manual_seed(0)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(0)
     rows = dedupe(load_rows(data))
     if test:
         train_rows, test_rows = rows, dedupe(load_rows(test))
@@ -171,7 +242,7 @@ def finetune(
         "baseline": measure(test_rows, list(baseline.predict_proba(texts)[:, 1])),
         "xlmr_before": measure(test_rows, [xlmr.score(t) for t in texts]),
     }
-    fit(xlmr, train_rows, epochs, batch_size, lr)
+    best_epoch = fit(xlmr, train_rows, epochs, batch_size, lr, eval_rows=test_rows)
     after_scores = [xlmr.score(t) for t in texts]
     metrics["xlmr_after"] = measure(test_rows, after_scores)
     metrics["thresholds"] = measure_thresholds(test_rows, after_scores)
@@ -179,7 +250,14 @@ def finetune(
     out.mkdir(parents=True, exist_ok=True)
     xlmr.model.save_pretrained(out)
     xlmr.tokenizer.save_pretrained(out)
-    summary = {"base": base, "revision": revision, "trained_on": len(train_rows), **metrics}
+    summary = {
+        "base": base,
+        "revision": revision,
+        "trained_on": len(train_rows),
+        "epochs": epochs,
+        "best_epoch": best_epoch,
+        **metrics,
+    }
     (out / "metrics.json").write_text(json.dumps(summary, indent=2))
     print(json.dumps(summary, indent=2))
     print(f"saved {out}")
@@ -193,7 +271,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, default=Path("artifacts/xlmr-kh-en"))
     parser.add_argument("--base", default=BASE_MODEL)
     parser.add_argument("--revision", default="main")
-    parser.add_argument("--epochs", type=int, default=3)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=2e-5)
     finetune(**vars(parser.parse_args()))

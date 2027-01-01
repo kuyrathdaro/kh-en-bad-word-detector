@@ -18,7 +18,15 @@ function countNonEmptyLines(text) {
   return text.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
 }
 
-function summarizeImport({ added, duplicates, blank, invalid }) {
+function summarizeImport({ added, duplicates, blank, invalid }, lang = "en") {
+  if (lang === "km") {
+    const parts = [`បានបន្ថែម ${added}។`, `រំលងស្ទួន ${duplicates}, ជួរទទេ ${blank}។`];
+    if (invalid.length > 0) {
+      const shown = invalid.slice(0, 10).join(", ") + (invalid.length > 10 ? ", …" : "");
+      parts.push(`មិនអាចប្រើបាន ${invalid.length} (ជួរ ${shown})។`);
+    }
+    return parts.join(" ");
+  }
   const parts = [`Added ${added}.`, `Skipped ${duplicates} duplicate, ${blank} blank.`];
   if (invalid.length > 0) {
     const shown = invalid.slice(0, 10).join(", ") + (invalid.length > 10 ? ", …" : "");
@@ -298,7 +306,14 @@ export default function AdminPage({ lang, t }) {
 
       {activeTab === "words" && (
         <div id="panel-words" role="tabpanel" aria-labelledby="tab-words">
-          <WordsPanel words={data.words} send={safeSend} busy={busy} notify={notify} t={t} />
+          <WordsPanel
+            words={data.words}
+            send={safeSend}
+            busy={busy}
+            notify={notify}
+            uiLang={lang}
+            t={t}
+          />
         </div>
       )}
       {activeTab === "examples" && (
@@ -471,7 +486,7 @@ function LabelToggle({ idPrefix, label, setLabel, t }) {
   );
 }
 
-function WordsPanel({ words, send, busy, notify, t }) {
+function WordsPanel({ words, send, busy, notify, uiLang, t }) {
   const [mode, setMode] = useState("one");
   const [word, setWord] = useState("");
   const [bulkLines, setBulkLines] = useState("");
@@ -586,7 +601,7 @@ function WordsPanel({ words, send, busy, notify, t }) {
               setBulkDone("");
               const latest = await send("words/import", { lines: bulkLines });
               if (latest) {
-                const msg = summarizeImport(latest.result);
+                const msg = summarizeImport(latest.result, uiLang);
                 setBulkDone(msg);
                 setBulkLines("");
                 notify(msg);
@@ -804,7 +819,7 @@ function ExamplesPanel({ examples, send, busy, download, notify, uiLang, t }) {
     setBulkDone("");
     const latest = await send("examples/import-csv", { csv: await file.text() });
     if (latest) {
-      const msg = summarizeImport(latest.result);
+      const msg = summarizeImport(latest.result, uiLang);
       setBulkDone(msg);
       notify(msg);
     }
@@ -972,7 +987,7 @@ function ExamplesPanel({ examples, send, busy, download, notify, uiLang, t }) {
                 label: Number(label),
               });
               if (latest) {
-                const msg = summarizeImport(latest.result);
+                const msg = summarizeImport(latest.result, uiLang);
                 setBulkDone(msg);
                 setBulkLines("");
                 notify(msg);

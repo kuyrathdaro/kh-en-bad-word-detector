@@ -16,7 +16,7 @@ from transformers import (
 )
 
 from model_service.app import app
-from model_service.finetune import finetune
+from model_service.finetune import _compute_pos_weight, _use_bf16, finetune, fit
 from model_service.train import load_rows
 from model_service.xlmr import XlmrModel, toxic_logit
 
@@ -214,3 +214,77 @@ def test_cpu_scoring_does_not_probe_cuda_stream(tmp_path, monkeypatch):
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "GPU-test-uuid")
     assert transformers_import_utils.is_cuda_stream_capturing() is True
     assert probed == [True]
+
+
+def test_compute_pos_weight_only_reweights_strong_imbalance():
+    cpu = torch.device("cpu")
+    assert _compute_pos_weight([{"label": 0}, {"label": 1}], cpu) is None
+    assert _compute_pos_weight([{"label": 0}] * 295 + [{"label": 1}] * 225, cpu) is None
+    assert _compute_pos_weight([{"label": 0}] * 2 + [{"label": 1}], cpu) is None
+    assert _compute_pos_weight([{"label": 0}] + [{"label": 1}] * 2, cpu) is None
+    assert _compute_pos_weight([{"label": 1}] * 3, cpu) is None
+
+    w5 = _compute_pos_weight([{"label": 0}] * 5 + [{"label": 1}], cpu)
+    assert w5 is not None and w5.item() == pytest.approx(5.0)
+    w_high = _compute_pos_weight([{"label": 0}] * 50 + [{"label": 1}], cpu)
+    assert w_high is not None and w_high.item() == pytest.approx(10.0)
+    w_low = _compute_pos_weight([{"label": 0}] + [{"label": 1}] * 20, cpu)
+    assert w_low is not None and w_low.item() == pytest.approx(0.1)
+
+
+def test_use_bf16_avoids_emulation(monkeypatch):
+    assert _use_bf16(torch.device("cpu")) is False
+
+    seen = []
+
+    def fake_supported(including_emulation=True):
+        seen.append(including_emulation)
+        return True
+
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", fake_supported)
+    assert _use_bf16(torch.device("cuda")) is True
+    assert seen == [False]
+
+    seen.clear()
+    monkeypatch.setattr(
+        torch.cuda,
+        "is_bf16_supported",
+        lambda including_emulation=True: (seen.append(including_emulation), False)[1],
+    )
+    assert _use_bf16(torch.device("cuda")) is False
+    assert seen == [False]
+
+
+def test_finetune_records_best_epoch_and_restores_best_weights(tmp_path, monkeypatch):
+    import model_service.finetune as ft
+
+    tiny = make_tiny(tmp_path / "tiny", 1)
+    out = tmp_path / "out"
+    summary = finetune(SEED_PATH, out, base=tiny, epochs=3)
+    assert summary["epochs"] == 3
+    assert 1 <= summary["best_epoch"] <= 3
+    assert json.loads((out / "metrics.json").read_text()) == summary
+
+    # Verify fit() actually restores the earlier best epoch when later epochs score worse.
+    model = XlmrModel(tiny)
+    rows = load_rows(SEED_PATH)[:8]
+    snapshots = []
+    call_count = {"n": 0}
+    real_eval = ft._eval_metrics
+
+    def fake_eval(eval_rows, eval_scores):
+        call_count["n"] += 1
+        snapshots.append(
+            {k: v.detach().cpu().clone() for k, v in model.model.state_dict().items()}
+        )
+        _, _, per_lang = real_eval(eval_rows, eval_scores)
+        score = 0.9 if call_count["n"] == 1 else 0.2
+        return score, -0.5, per_lang
+
+    monkeypatch.setattr(ft, "_eval_metrics", fake_eval)
+    best_epoch = fit(model, rows, epochs=2, batch_size=4, lr=1e-3, eval_rows=rows[:2])
+    assert best_epoch == 1
+    for name, param in model.model.state_dict().items():
+        assert torch.equal(param.cpu(), snapshots[0][name])
+    assert any(not torch.equal(snapshots[0][k], snapshots[1][k]) for k in snapshots[0])
+
