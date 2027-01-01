@@ -77,7 +77,7 @@ def test_model_failure_becomes_503(make_client):
 def test_serves_the_web_page(make_client):
     reply = make_client(scores(0.1)).get("/")
     assert reply.status_code == 200
-    assert "bad word detector" in reply.text
+    assert "wish moderator" in reply.text
 
 
 def test_only_the_pages_address_may_call_from_a_browser():
