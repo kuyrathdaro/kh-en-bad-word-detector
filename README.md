@@ -14,11 +14,17 @@ preload_from_hub:
 
 # Khmer/English Wish Moderator
 
-Scores a message in Khmer or English from 0 to 1 and flags rude ones. Other apps call it
-over HTTP, and it has a page to try it and an admin page.
+Scores a wedding wish or message in **Khmer (`km`)**, **Khmer Latin (`km-latn`)**, or
+**English (`en`)** from `0` to `1` and flags rude ones. Combines an instant admin-managed
+word list with a fine-tuned XLM-RoBERTa model, served over HTTP with a public checker
+(single & batch), an admin workspace (`/admin`), and live model performance metrics.
 
-> **Status: starter.** The model already knows rude English. It has **not been taught
-> Khmer yet**: until it is, it only catches Khmer words on the admin's list.
+**[Live Web App](https://kh-en-wish-moderator.netlify.app)** ·
+**[Fine-tuned Model](https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator)** ·
+**[Hugging Face Space](https://huggingface.co/spaces/kuyrathdaro/kh-en-wish-moderator)** ·
+**[Retrain in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-wish-moderator/blob/main/notebooks/finetune_xlmr.ipynb)**
+
+![Khmer/English Wish Moderator demo](docs/demo.gif)
 
 (The block at the top of this file is settings for Hugging Face Spaces.)
 
@@ -31,7 +37,7 @@ model_service/   AI: text clean-up, training, and the internal scoring service
 notebooks/       fine-tune XLM-R on a free Colab or Kaggle GPU
 data/seed.csv    example sentences: text, lang (en, km, km-latn), label (1 = rude)
 tests/           tests for the API, the admin routes and the model
-docs/            architecture and roadmap, hosting guide
+docs/            architecture, hosting guide, and demo GIF
 app.py           the API as a free Hugging Face Space
 netlify.toml     the pages as a free Netlify site
 Dockerfile       everything in one container, for local use or another host
@@ -60,8 +66,8 @@ uvicorn model_service.app:app --port 8001 &
 ADMIN_PASSWORD=at-least-12-characters API_KEY=pick-a-key uvicorn api.main:app --port 8000
 ```
 
-Then open <http://localhost:8000>, or <http://localhost:8000/#admin> for the admin page.
-To work on the front end, also run `npm run dev` in `web/`.
+Then open <http://localhost:8000>, or <http://localhost:8000/admin> (`#admin` also works)
+for the admin page. To work on the front end, also run `npm run dev` in `web/`.
 
 ## Call it
 
