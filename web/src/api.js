@@ -2,7 +2,7 @@
 const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 // Returns the response, or throws an Error whose message can be shown to the user.
-export async function call(path, { body, password } = {}) {
+export async function call(path, { body, password, signal } = {}) {
   let response;
   try {
     response = await fetch(API_URL + path, {
@@ -13,12 +13,23 @@ export async function call(path, { body, password } = {}) {
         ...(password && { "X-Admin-Password": encodeURIComponent(password) }),
       },
       body: body && JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
     throw new Error("Could not reach the wish moderator API. It may be waking up — try again in a minute.");
   }
   if (response.ok) return response;
   if (response.status === 422) throw new Error("That text is empty or too long.");
   const { detail } = await response.json().catch(() => ({}));
   throw new Error(typeof detail === "string" ? `${detail}.` : "Something went wrong. Try again.");
+}
+
+export async function checkHealth(signal) {
+  try {
+    const response = await fetch(API_URL + "/health", { method: "GET", signal });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }

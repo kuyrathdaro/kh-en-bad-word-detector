@@ -1,10 +1,41 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./api.js";
+import ScoreMeter, { riskTier } from "./components/ScoreMeter.jsx";
+import { LANGUAGES, guessLang, hasKhmer, languageLabel } from "./i18n.js";
 
-const LANGUAGES = { km: "Khmer", "km-latn": "Khmer in Latin letters", en: "English" };
-const PAGE_SIZE = 50;
+const EXAMPLES_PAGE_SIZE = 50;
+const WORDS_PAGE_SIZE = 120;
+const MAX_LIVE_TEST_LINES = 15;
 
-export default function AdminPage() {
+const SAMPLE_CSV = [
+  "text,lang,label",
+  '"Wishing you both a lifetime of love and happiness!",en,0',
+  '"សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល",km,0',
+  '"choun por kou svami pheriya thmey mean sok pheab laor",km-latn,0',
+].join("\n") + "\n";
+
+function countNonEmptyLines(text) {
+  return text.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
+}
+
+function summarizeImport({ added, duplicates, blank, invalid }) {
+  const parts = [`Added ${added}.`, `Skipped ${duplicates} duplicate, ${blank} blank.`];
+  if (invalid.length > 0) {
+    const shown = invalid.slice(0, 10).join(", ") + (invalid.length > 10 ? ", …" : "");
+    parts.push(`Could not use ${invalid.length} (row ${shown}).`);
+  }
+  return parts.join(" ");
+}
+
+function triggerDownload(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export default function AdminPage({ lang, t }) {
   // Kept in memory only: reloading the page signs you out.
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -12,32 +43,53 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("words");
+  const [toasts, setToasts] = useState([]);
+  const toastTimers = useRef([]);
 
-  // Runs one request and shows its result; returns the new data, or null if it failed.
-  async function send(path, body) {
+  useEffect(() => {
+    const timers = toastTimers.current;
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, []);
+
+  function notify(message, tone = "success") {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    const timer = window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3500);
+    toastTimers.current.push(timer);
+  }
+
+  // Runs one admin API request; returns updated data or null on failure.
+  async function send(path, body, { silentError = false } = {}) {
     setBusy(true);
-    setError("");
+    if (!silentError) setError("");
     try {
       const latest = await (await call(`/admin/api/${path}`, { body, password })).json();
       setData(latest);
       return latest;
     } catch (problem) {
-      setError(problem.message);
-      return null;
+      if (!silentError) setError(problem.message);
+      throw problem;
     } finally {
       setBusy(false);
     }
   }
 
-  async function download() {
+  async function safeSend(path, body) {
+    try {
+      return await send(path, body);
+    } catch {
+      return null;
+    }
+  }
+
+  async function downloadExamplesCsv() {
     setError("");
     try {
       const file = await (await call("/admin/api/examples.csv", { password })).blob();
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(file);
-      link.download = "examples.csv";
-      link.click();
-      URL.revokeObjectURL(link.href);
+      triggerDownload(file, "examples.csv");
+      notify(t("toastCsvDownloaded"));
     } catch (problem) {
       setError(problem.message);
     }
@@ -49,13 +101,24 @@ export default function AdminPage() {
     setShowPassword(false);
     setError("");
     setActiveTab("words");
+    setToasts([]);
   }
 
   const problem = (
     <div role="alert">
       {error && (
         <div className="banner banner-error">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <circle cx="12" cy="12" r="10" />
             <path d="M12 8v4" />
             <path d="M12 16h.01" />
@@ -69,35 +132,44 @@ export default function AdminPage() {
   if (!data) {
     return (
       <div className="auth-wrapper">
-        <section className="surface-card auth-card" aria-label="Admin sign in">
+        <section className="surface-card auth-card" aria-label={t("adminSignIn")}>
           <div className="auth-head">
             <div className="auth-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
             </div>
-            <h1>Admin sign in</h1>
-            <p>
-              Enter your admin password to manage bad words and training examples. It stays in
-              memory only and clears when you reload this tab.
-            </p>
+            <h1>{t("adminSignIn")}</h1>
+            <p>{t("adminSignInSub")}</p>
           </div>
           <form
             className="form-stack"
-            onSubmit={(event) => {
+            onSubmit={async (event) => {
               event.preventDefault();
-              send("data");
+              await safeSend("data");
             }}
           >
             <div className="field">
-              <label className="field-label" htmlFor="password">Password</label>
+              <label className="field-label" htmlFor="password">
+                {t("password")}
+              </label>
               <div className="password-field">
                 <input
                   id="password"
                   className="input"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  autoFocus
                   required
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
@@ -106,16 +178,16 @@ export default function AdminPage() {
                   id="toggle-password"
                   type="button"
                   className="password-toggle"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? t("hide") : t("show")}
                   onClick={() => setShowPassword((current) => !current)}
                 >
-                  {showPassword ? "Hide" : "Show"}
+                  {showPassword ? t("hide") : t("show")}
                 </button>
               </div>
             </div>
             <button id="admin-signin" type="submit" className="btn btn-primary" disabled={busy}>
               {busy && <span className="spinner" aria-hidden="true" />}
-              {busy ? "Signing in…" : "Sign in"}
+              {busy ? t("signingIn") : t("signIn")}
             </button>
           </form>
           {problem}
@@ -128,15 +200,13 @@ export default function AdminPage() {
     <div className="admin-stack">
       <div className="admin-header">
         <div className="admin-header-meta">
-          <h1>Admin workspace</h1>
+          <h1>{t("adminWorkspace")}</h1>
           <div className="storage-status">
             <span
               className={`storage-dot ${data.permanent ? "is-synced" : "is-local"}`}
               aria-hidden="true"
             />
-            <span>
-              {data.permanent ? "Synced to Hugging Face dataset" : "Local disk only"}
-            </span>
+            <span>{data.permanent ? t("storageSynced") : t("storageLocal")}</span>
           </div>
         </div>
         <div className="admin-actions">
@@ -145,9 +215,11 @@ export default function AdminPage() {
             type="button"
             className="btn btn-secondary btn-sm"
             disabled={busy}
-            onClick={() => send("data")}
+            onClick={async () => {
+              if (await safeSend("data")) notify(t("refreshedToast"));
+            }}
           >
-            Refresh
+            {t("refresh")}
           </button>
           <button
             id="admin-signout"
@@ -156,28 +228,37 @@ export default function AdminPage() {
             disabled={busy}
             onClick={signOut}
           >
-            Sign out
+            {t("signOut")}
           </button>
         </div>
       </div>
 
       {!data.permanent && (
         <div className="banner banner-warning">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
             <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
             <path d="M12 9v4" />
             <path d="M12 17h.01" />
           </svg>
-          <span>
-            Changes are saved on this machine only and can be lost when it restarts. Set{" "}
-            <code className="code-inline">DATA_REPO</code> to keep them.
-          </span>
+          <span>{t("localWarning")}</span>
         </div>
       )}
 
       {problem}
 
-      <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+      <OverviewCard words={data.words} examples={data.examples} uiLang={lang} t={t} />
+
+      <div className="admin-tabs" role="tablist" aria-label={t("adminWorkspace")}>
         <button
           id="tab-words"
           type="button"
@@ -187,7 +268,7 @@ export default function AdminPage() {
           className="admin-tab"
           onClick={() => setActiveTab("words")}
         >
-          Bad words
+          <span>{t("tabWords")}</span>
           <span className="tab-count">{data.words.length}</span>
         </button>
         <button
@@ -199,352 +280,511 @@ export default function AdminPage() {
           className="admin-tab"
           onClick={() => setActiveTab("examples")}
         >
-          Training examples
+          <span>{t("tabExamples")}</span>
           <span className="tab-count">{data.examples.length}</span>
         </button>
         <button
-          id="tab-bulk"
+          id="tab-live-test"
           type="button"
           role="tab"
-          aria-selected={activeTab === "bulk"}
-          aria-controls="panel-bulk"
+          aria-selected={activeTab === "live-test"}
+          aria-controls="panel-live-test"
           className="admin-tab"
-          onClick={() => setActiveTab("bulk")}
+          onClick={() => setActiveTab("live-test")}
         >
-          Bulk import
+          <span>{t("tabLiveTest")}</span>
         </button>
       </div>
 
       {activeTab === "words" && (
         <div id="panel-words" role="tabpanel" aria-labelledby="tab-words">
-          <Words words={data.words} send={send} busy={busy} />
+          <WordsPanel words={data.words} send={safeSend} busy={busy} notify={notify} t={t} />
         </div>
       )}
       {activeTab === "examples" && (
         <div id="panel-examples" role="tabpanel" aria-labelledby="tab-examples">
-          <Examples examples={data.examples} send={send} busy={busy} download={download} />
+          <ExamplesPanel
+            examples={data.examples}
+            send={safeSend}
+            busy={busy}
+            download={downloadExamplesCsv}
+            notify={notify}
+            uiLang={lang}
+            t={t}
+          />
         </div>
       )}
-      {activeTab === "bulk" && (
-        <div id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk">
-          <Bulk send={send} busy={busy} />
+      {activeTab === "live-test" && (
+        <div id="panel-live-test" role="tabpanel" aria-labelledby="tab-live-test">
+          <LiveTestPanel send={send} notify={notify} uiLang={lang} t={t} />
         </div>
       )}
-    </div>
-  );
-}
 
-function LanguageAndLabel({ idPrefix, lang, setLang, label, setLabel }) {
-  return (
-    <div className="form-grid-2">
-      <div className="field">
-        <label className="field-label" htmlFor={`${idPrefix}-lang`}>Language</label>
-        <select
-          id={`${idPrefix}-lang`}
-          className="select"
-          value={lang}
-          onChange={(event) => setLang(event.target.value)}
-        >
-          {Object.entries(LANGUAGES).map(([value, name]) => (
-            <option key={value} value={value}>
-              {name}
-            </option>
+      {toasts.length > 0 && (
+        <div className="toast-stack" role="status" aria-live="polite">
+          {toasts.map((toast) => (
+            <div key={toast.id} className={`toast is-${toast.tone}`}>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                {toast.tone === "info" ? (
+                  <>
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M12 16v-4" />
+                    <path d="M12 8h.01" />
+                  </>
+                ) : (
+                  <path d="M20 6 9 17l-5-5" />
+                )}
+              </svg>
+              <span>{toast.message}</span>
+            </div>
           ))}
-        </select>
-      </div>
-      <div className="field">
-        <label className="field-label" htmlFor={`${idPrefix}-label`}>This is</label>
-        <select
-          id={`${idPrefix}-label`}
-          className="select"
-          value={label}
-          onChange={(event) => setLabel(event.target.value)}
-        >
-          <option value="1">Rude</option>
-          <option value="0">Fine</option>
-        </select>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function summary({ added, duplicates, blank, invalid }) {
-  const parts = [`Added ${added}.`, `Skipped ${duplicates} duplicate, ${blank} blank.`];
-  if (invalid.length > 0) {
-    const shown = invalid.slice(0, 10).join(", ") + (invalid.length > 10 ? ", …" : "");
-    parts.push(`Could not use ${invalid.length} (row ${shown}).`);
-  }
-  return parts.join(" ");
-}
+function OverviewCard({ words, examples, uiLang, t }) {
+  const stats = useMemo(() => {
+    let khmerWords = 0;
+    let latinWords = 0;
+    for (const w of words) {
+      if (hasKhmer(w)) khmerWords += 1;
+      else latinWords += 1;
+    }
 
-function Bulk({ send, busy }) {
-  const [lines, setLines] = useState("");
-  const [kind, setKind] = useState("examples");
-  const [lang, setLang] = useState("km");
-  const [label, setLabel] = useState("1");
-  const [done, setDone] = useState("");
-  const [dragging, setDragging] = useState(false);
-
-  async function save(path, body) {
-    setDone("");
-    const latest = await send(path, body);
-    if (latest) setDone(summary(latest.result));
-    return latest;
-  }
-
-  async function handleCsvFile(file) {
-    if (!file || busy) return;
-    await save("examples/import-csv", { csv: await file.text() });
-  }
+    const byLang = {
+      km: { fine: 0, rude: 0 },
+      "km-latn": { fine: 0, rude: 0 },
+      en: { fine: 0, rude: 0 },
+    };
+    let totalFine = 0;
+    let totalRude = 0;
+    for (const ex of examples) {
+      if (!byLang[ex.lang]) byLang[ex.lang] = { fine: 0, rude: 0 };
+      if (ex.label) {
+        byLang[ex.lang].rude += 1;
+        totalRude += 1;
+      } else {
+        byLang[ex.lang].fine += 1;
+        totalFine += 1;
+      }
+    }
+    return { khmerWords, latinWords, totalFine, totalRude, byLang };
+  }, [words, examples]);
 
   return (
-    <section className="surface-card" aria-label="Bulk import">
-      <div className="section-head">
-        <div>
-          <h2>Upload CSV file</h2>
-          <p>
-            Import training examples from a CSV file containing the columns{" "}
-            <code className="code-inline">text</code>, <code className="code-inline">lang</code>,
-            and <code className="code-inline">label</code>.
-          </p>
+    <section className="surface-card overview-card" aria-label={t("overviewBalance")}>
+      <div className="overview-metrics">
+        <div className="overview-metric">
+          <span className="overview-metric-label">{t("overviewWords")}</span>
+          <strong className="overview-metric-value">{words.length}</strong>
+          <span className="overview-metric-sub">
+            {stats.khmerWords} {t("khmerScript")} · {stats.latinWords} {t("latinScript")}
+          </span>
+        </div>
+        <div className="overview-metric">
+          <span className="overview-metric-label">{t("overviewExamples")}</span>
+          <strong className="overview-metric-value">{examples.length}</strong>
+          <span className="overview-metric-sub">
+            {stats.totalFine} {t("fine")} · {stats.totalRude} {t("rude")}
+          </span>
         </div>
       </div>
 
-      <div
-        className={`dropzone${dragging ? " is-dragging" : ""}${busy ? " is-disabled" : ""}`}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!busy) setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={async (event) => {
-          event.preventDefault();
-          setDragging(false);
-          const [file] = event.dataTransfer.files;
-          await handleCsvFile(file);
-        }}
-      >
-        <div className="dropzone-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
-          </svg>
+      <div className="balance-wrap">
+        <div className="balance-head">
+          <span className="balance-title">{t("overviewBalance")}</span>
+          <span className="balance-legend">
+            <span>
+              <i className="legend-dot is-fine" aria-hidden="true" />
+              {t("fine")}
+            </span>
+            <span>
+              <i className="legend-dot is-rude" aria-hidden="true" />
+              {t("rude")}
+            </span>
+          </span>
         </div>
-        <span className="dropzone-title">
-          {busy ? "Importing…" : "Drop a CSV file here, or click to choose"}
-        </span>
-        <span className="dropzone-sub">Accepted format: .csv (UTF-8)</span>
-        <input
-          id="csv"
-          className="dropzone-input"
-          type="file"
-          accept=".csv,text/csv"
-          aria-label="Upload training examples as a CSV file with the columns text, lang and label"
-          disabled={busy}
-          onChange={async (event) => {
-            const input = event.target;
-            const [file] = input.files;
-            await handleCsvFile(file);
-            input.value = ""; // so the same file can be chosen again after fixing it
-          }}
-        />
-      </div>
-
-      <hr className="section-divider" />
-
-      <div className="section-head">
-        <div>
-          <h2>Add many at once</h2>
-          <p>Paste one entry per line to add multiple training examples or bad words together.</p>
+        <div className="balance-rows">
+          {["km", "km-latn", "en"].map((code) => {
+            const entry = stats.byLang[code] ?? { fine: 0, rude: 0 };
+            const total = entry.fine + entry.rude;
+            const finePct = total ? (entry.fine / total) * 100 : 0;
+            const rudePct = total ? (entry.rude / total) * 100 : 0;
+            return (
+              <div key={code} className="balance-row">
+                <span className="balance-lang">{languageLabel(code, uiLang)}</span>
+                <div className="balance-bar" aria-hidden="true">
+                  <span className="balance-seg is-fine" style={{ width: `${finePct}%` }} />
+                  <span className="balance-seg is-rude" style={{ width: `${rudePct}%` }} />
+                </div>
+                <span className="balance-counts">
+                  {entry.fine} / {entry.rude}
+                </span>
+              </div>
+            );
+          })}
         </div>
-      </div>
-
-      <form
-        className="form-stack"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const body = kind === "words" ? { lines } : { lines, lang, label: Number(label) };
-          if (await save(`${kind}/import`, body)) setLines("");
-        }}
-      >
-        <div className="field">
-          <label className="field-label" htmlFor="lines">Paste a list, one per line</label>
-          <textarea
-            id="lines"
-            className="textarea"
-            rows={6}
-            required
-            placeholder="One sentence or word per line…"
-            value={lines}
-            onChange={(event) => setLines(event.target.value)}
-          />
-        </div>
-
-        <div className="field">
-          <label className="field-label" htmlFor="bulk-kind">Save as</label>
-          <select
-            id="bulk-kind"
-            className="select"
-            value={kind}
-            onChange={(event) => setKind(event.target.value)}
-          >
-            <option value="examples">Training examples</option>
-            <option value="words">Bad words</option>
-          </select>
-        </div>
-
-        {kind === "words" ? (
-          <p className="field-hint">
-            Words in Latin letters, English or Khmer, match as whole words only. Words in Khmer
-            script match anywhere.
-          </p>
-        ) : (
-          <LanguageAndLabel
-            idPrefix="bulk"
-            lang={lang}
-            setLang={setLang}
-            label={label}
-            setLabel={setLabel}
-          />
-        )}
-
-        <div>
-          <button id="bulk-submit" type="submit" className="btn btn-primary" disabled={busy}>
-            {busy && <span className="spinner" aria-hidden="true" />}
-            {busy ? "Adding…" : "Add all"}
-          </button>
-        </div>
-      </form>
-
-      <div className="status-region" role="status" aria-live="polite">
-        {done && (
-          <div className="banner banner-success">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-            <span>{done}</span>
-          </div>
-        )}
       </div>
     </section>
   );
 }
 
-function Words({ words, send, busy }) {
+function LabelToggle({ idPrefix, label, setLabel, t }) {
+  return (
+    <div className="field">
+      <span className="field-label" id={`${idPrefix}-label-heading`}>
+        {t("thisIsLabel")}
+      </span>
+      <div className="label-switch" role="group" aria-labelledby={`${idPrefix}-label-heading`}>
+        <button
+          id={`${idPrefix}-label-fine`}
+          type="button"
+          className={`label-option is-fine${label === "0" ? " is-active" : ""}`}
+          aria-pressed={label === "0"}
+          onClick={() => setLabel("0")}
+        >
+          {t("fine")}
+        </button>
+        <button
+          id={`${idPrefix}-label-rude`}
+          type="button"
+          className={`label-option is-rude${label === "1" ? " is-active" : ""}`}
+          aria-pressed={label === "1"}
+          onClick={() => setLabel("1")}
+        >
+          {t("rude")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function WordsPanel({ words, send, busy, notify, t }) {
+  const [mode, setMode] = useState("one");
   const [word, setWord] = useState("");
+  const [bulkLines, setBulkLines] = useState("");
+  const [bulkDone, setBulkDone] = useState("");
   const [query, setQuery] = useState("");
+  const [scriptFilter, setScriptFilter] = useState("all");
+  const [visibleCount, setVisibleCount] = useState(WORDS_PAGE_SIZE);
+  const [confirmWord, setConfirmWord] = useState(null);
+  const [removingWord, setRemovingWord] = useState(null);
+
+  const lineCount = useMemo(() => countNonEmptyLines(bulkLines), [bulkLines]);
 
   const filteredWords = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return words;
-    return words.filter((item) => item.toLowerCase().includes(q));
-  }, [words, query]);
+    return words.filter((item) => {
+      if (scriptFilter === "km" && !hasKhmer(item)) return false;
+      if (scriptFilter === "latin" && hasKhmer(item)) return false;
+      if (q && !item.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [words, query, scriptFilter]);
+
+  const shown = filteredWords.slice(0, visibleCount);
+  const remaining = filteredWords.length - shown.length;
+
+  async function handleRemove(item) {
+    setRemovingWord(item);
+    const latest = await send("words/remove", { value: item });
+    setRemovingWord(null);
+    setConfirmWord(null);
+    if (latest) notify(`${t("toastWordRemoved")}: ${item}`);
+  }
 
   return (
-    <section className="surface-card" aria-label="Bad words">
+    <section className="surface-card" aria-label={t("wordsTitle")}>
       <div className="section-head">
         <div>
-          <h2>Bad words ({words.length})</h2>
-          <p>
-            Any message containing one of these is flagged right away, with no training. A Khmer
-            word also matches inside longer words, so avoid ones that are often harmless, like ឆ្កែ
-            (dog).
-          </p>
+          <div className="section-title-row">
+            <h2>
+              {t("wordsTitle")} ({words.length})
+            </h2>
+            <span className="status-pill is-instant">{t("instantBadge")}</span>
+          </div>
+          <p>{t("wordsDesc")}</p>
         </div>
       </div>
 
-      <form
-        className="inline-add-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (await send("words", { word })) setWord("");
-        }}
-      >
-        <div className="field">
-          <label className="field-label" htmlFor="word">New word or phrase</label>
-          <input
-            id="word"
-            className="input"
-            maxLength={100}
-            required
-            placeholder="Enter a word or phrase to block…"
-            value={word}
-            onChange={(event) => setWord(event.target.value)}
-          />
+      <div className="add-panel">
+        <div className="mode-switch" role="tablist" aria-label={t("wordsTitle")}>
+          <button
+            id="words-mode-one"
+            type="button"
+            role="tab"
+            aria-selected={mode === "one"}
+            className="mode-btn"
+            onClick={() => {
+              setMode("one");
+              setBulkDone("");
+            }}
+          >
+            {t("addOne")}
+          </button>
+          <button
+            id="words-mode-many"
+            type="button"
+            role="tab"
+            aria-selected={mode === "many"}
+            className="mode-btn"
+            onClick={() => setMode("many")}
+          >
+            {t("pasteMany")}
+          </button>
         </div>
-        <button id="word-add" type="submit" className="btn btn-primary" disabled={busy}>
-          Add word
-        </button>
-      </form>
+
+        {mode === "one" ? (
+          <form
+            className="inline-add-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const addedWord = word.trim();
+              if (!addedWord) return;
+              if (await send("words", { word: addedWord })) {
+                setWord("");
+                notify(`${t("toastWordAdded")}: ${addedWord}`);
+              }
+            }}
+          >
+            <div className="field">
+              <label className="field-label" htmlFor="word">
+                {t("newWordLabel")}
+              </label>
+              <input
+                id="word"
+                className="input"
+                maxLength={100}
+                required
+                placeholder={t("newWordPlaceholder")}
+                value={word}
+                onChange={(event) => setWord(event.target.value)}
+              />
+            </div>
+            <button id="word-add" type="submit" className="btn btn-primary" disabled={busy}>
+              {busy && <span className="spinner" aria-hidden="true" />}
+              {t("addWord")}
+            </button>
+          </form>
+        ) : (
+          <form
+            className="form-stack"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setBulkDone("");
+              const latest = await send("words/import", { lines: bulkLines });
+              if (latest) {
+                const msg = summarizeImport(latest.result);
+                setBulkDone(msg);
+                setBulkLines("");
+                notify(msg);
+              }
+            }}
+          >
+            <div className="field">
+              <div className="field-header">
+                <label className="field-label" htmlFor="words-bulk-lines">
+                  {t("pasteWordsLabel")}
+                </label>
+                <span className="char-counter">
+                  {lineCount} {lineCount === 1 ? t("wordReady") : t("wordsReady")}
+                </span>
+              </div>
+              <textarea
+                id="words-bulk-lines"
+                className="textarea"
+                rows={5}
+                required
+                placeholder={t("pasteWordsPlaceholder")}
+                value={bulkLines}
+                onChange={(event) => setBulkLines(event.target.value)}
+              />
+            </div>
+            <div className="form-footer-row">
+              <span className="field-hint">{t("appendNoteWords")}</span>
+              <button
+                id="words-bulk-submit"
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy || lineCount === 0}
+              >
+                {busy && <span className="spinner" aria-hidden="true" />}
+                {busy ? t("adding") : t("addAllWords")}
+              </button>
+            </div>
+            {bulkDone && (
+              <div className="banner banner-success" role="status">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span>{bulkDone}</span>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
 
       {words.length > 0 && (
-        <>
-          <div className="field" style={{ marginTop: "1.35rem" }}>
-            <label className="sr-only" htmlFor="words-search">Search bad words</label>
+        <div className="words-toolbar">
+          <div className="field">
+            <label className="sr-only" htmlFor="words-search">
+              {t("filterWordsPlaceholder")}
+            </label>
             <input
               id="words-search"
               className="input"
               type="search"
-              placeholder="Filter bad words…"
+              placeholder={t("filterWordsPlaceholder")}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setVisibleCount(WORDS_PAGE_SIZE);
+              }}
             />
           </div>
-          <div className="filter-meta">
-            <span>
-              Showing {filteredWords.length} of {words.length}
-            </span>
+          <div className="script-pills" role="group" aria-label="Script filter">
+            {[
+              { value: "all", label: t("allScripts") },
+              { value: "km", label: t("khmerScript") },
+              { value: "latin", label: t("latinScript") },
+            ].map((pill) => (
+              <button
+                key={pill.value}
+                id={`words-filter-${pill.value}`}
+                type="button"
+                className={`pill-btn${scriptFilter === pill.value ? " is-active" : ""}`}
+                aria-pressed={scriptFilter === pill.value}
+                onClick={() => {
+                  setScriptFilter(pill.value);
+                  setVisibleCount(WORDS_PAGE_SIZE);
+                }}
+              >
+                {pill.label}
+              </button>
+            ))}
           </div>
-        </>
+        </div>
+      )}
+
+      {words.length > 0 && (
+        <div className="filter-meta">
+          <span>
+            {t("showing")} {shown.length} {t("of")} {filteredWords.length}
+          </span>
+        </div>
       )}
 
       {words.length === 0 ? (
-        <p className="empty-state">No bad words added yet. Add a word or phrase above to block it immediately.</p>
+        <p className="empty-state">{t("noWordsYet")}</p>
       ) : filteredWords.length === 0 ? (
-        <p className="empty-state">No words match “{query}”.</p>
+        <p className="empty-state">{t("noWordsMatch")}</p>
       ) : (
-        <ul className="item-list">
-          {filteredWords.map((item) => (
-            <li key={item} className="item-row">
-              <div className="item-body">
-                <span className="item-text">{item}</span>
-              </div>
+        <>
+          <div className="word-grid" role="list">
+            {shown.map((item) => {
+              const confirming = confirmWord === item;
+              const removing = removingWord === item;
+              return (
+                <div
+                  key={item}
+                  role="listitem"
+                  className={`word-chip${confirming ? " is-confirming" : ""}`}
+                >
+                  <span className="word-chip-text">{item}</span>
+                  {confirming ? (
+                    <span className="word-chip-confirm">
+                      <button
+                        type="button"
+                        className="chip-action is-danger"
+                        disabled={removing}
+                        onClick={() => handleRemove(item)}
+                      >
+                        {removing ? "…" : t("yes")}
+                      </button>
+                      <button
+                        type="button"
+                        className="chip-action"
+                        disabled={removing}
+                        onClick={() => setConfirmWord(null)}
+                      >
+                        {t("no")}
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="word-chip-remove"
+                      disabled={busy}
+                      aria-label={`${t("remove")} ${item}`}
+                      title={`${t("remove")} ${item}`}
+                      onClick={() => setConfirmWord(item)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {remaining > 0 && (
+            <div className="list-footer">
               <button
+                id="words-show-more"
                 type="button"
-                className="btn btn-danger-ghost btn-sm"
-                disabled={busy}
-                aria-label={`Remove ${item}`}
-                onClick={() => send("words/remove", { value: item })}
+                className="btn btn-secondary btn-sm"
+                onClick={() => setVisibleCount((count) => count + WORDS_PAGE_SIZE)}
               >
-                Remove
+                {t("showMore")} {Math.min(WORDS_PAGE_SIZE, remaining)} {t("more")} ({remaining}{" "}
+                {t("remaining")})
               </button>
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
 }
 
-function Examples({ examples, send, busy, download }) {
+function ExamplesPanel({ examples, send, busy, download, notify, uiLang, t }) {
+  const [mode, setMode] = useState("one");
   const [text, setText] = useState("");
+  const [bulkLines, setBulkLines] = useState("");
   const [lang, setLang] = useState("km");
-  const [label, setLabel] = useState("1");
+  const [label, setLabel] = useState("0");
+  const [bulkDone, setBulkDone] = useState("");
+  const [dragging, setDragging] = useState(false);
+
   const [query, setQuery] = useState("");
   const [filterLang, setFilterLang] = useState("all");
   const [filterLabel, setFilterLabel] = useState("all");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(EXAMPLES_PAGE_SIZE);
+  const [confirmText, setConfirmText] = useState(null);
+  const [removingText, setRemovingText] = useState(null);
 
-  const counts = useMemo(() => {
-    let rude = 0;
-    let fine = 0;
-    for (const item of examples) {
-      if (item.label) rude += 1;
-      else fine += 1;
-    }
-    return { rude, fine };
-  }, [examples]);
+  const lineCount = useMemo(() => countNonEmptyLines(bulkLines), [bulkLines]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -559,30 +799,41 @@ function Examples({ examples, send, busy, download }) {
   const shown = filtered.slice(0, visibleCount);
   const remaining = filtered.length - shown.length;
 
-  function updateQuery(value) {
-    setQuery(value);
-    setVisibleCount(PAGE_SIZE);
+  async function handleCsvFile(file) {
+    if (!file || busy) return;
+    setBulkDone("");
+    const latest = await send("examples/import-csv", { csv: await file.text() });
+    if (latest) {
+      const msg = summarizeImport(latest.result);
+      setBulkDone(msg);
+      notify(msg);
+    }
   }
 
-  function updateFilterLang(value) {
-    setFilterLang(value);
-    setVisibleCount(PAGE_SIZE);
+  function downloadSampleCsv() {
+    triggerDownload(new Blob([SAMPLE_CSV], { type: "text/csv;charset=utf-8" }), "sample_examples.csv");
+    notify(t("toastSampleCsvDownloaded"));
   }
 
-  function updateFilterLabel(value) {
-    setFilterLabel(value);
-    setVisibleCount(PAGE_SIZE);
+  async function handleRemove(itemText) {
+    setRemovingText(itemText);
+    const latest = await send("examples/remove", { value: itemText });
+    setRemovingText(null);
+    setConfirmText(null);
+    if (latest) notify(t("toastExampleRemoved"));
   }
 
   return (
-    <section className="surface-card" aria-label="Training examples">
+    <section className="surface-card" aria-label={t("examplesTitle")}>
       <div className="section-head">
         <div>
-          <h2>Training examples ({examples.length})</h2>
-          <p>
-            These teach the model the next time you fine-tune it. They change nothing until then.
-            Add both rude and fine ones.
-          </p>
+          <div className="section-title-row">
+            <h2>
+              {t("examplesTitle")} ({examples.length})
+            </h2>
+            <span className="status-pill is-retrain">{t("retrainBadge")}</span>
+          </div>
+          <p>{t("examplesDesc")}</p>
         </div>
         {examples.length > 0 && (
           <button
@@ -591,137 +842,426 @@ function Examples({ examples, send, busy, download }) {
             className="btn btn-secondary btn-sm"
             onClick={download}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            Download examples.csv
+            {t("downloadCsv")}
           </button>
         )}
       </div>
 
-      <form
-        className="form-stack"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (await send("examples", { text, lang, label: Number(label) })) setText("");
-        }}
-      >
-        <div className="field">
-          <label className="field-label" htmlFor="example">Sentence</label>
-          <textarea
-            id="example"
-            className="textarea"
-            rows={2}
-            maxLength={2000}
-            required
-            placeholder="Add a polite or rude wish sentence…"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
-        <LanguageAndLabel
-          idPrefix="example"
-          lang={lang}
-          setLang={setLang}
-          label={label}
-          setLabel={setLabel}
-        />
-        <div>
-          <button id="example-add" type="submit" className="btn btn-primary" disabled={busy}>
-            Add example
+      <div className="add-panel">
+        <div className="mode-switch" role="tablist" aria-label={t("examplesTitle")}>
+          <button
+            id="examples-mode-one"
+            type="button"
+            role="tab"
+            aria-selected={mode === "one"}
+            className="mode-btn"
+            onClick={() => {
+              setMode("one");
+              setBulkDone("");
+            }}
+          >
+            {t("addOne")}
+          </button>
+          <button
+            id="examples-mode-many"
+            type="button"
+            role="tab"
+            aria-selected={mode === "many"}
+            className="mode-btn"
+            onClick={() => {
+              setMode("many");
+              setBulkDone("");
+            }}
+          >
+            {t("pasteMany")}
+          </button>
+          <button
+            id="examples-mode-csv"
+            type="button"
+            role="tab"
+            aria-selected={mode === "csv"}
+            className="mode-btn"
+            onClick={() => {
+              setMode("csv");
+              setBulkDone("");
+            }}
+          >
+            {t("uploadCsv")}
           </button>
         </div>
-      </form>
+
+        {mode === "one" && (
+          <form
+            className="form-stack"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (await send("examples", { text, lang, label: Number(label) })) {
+                setText("");
+                notify(t("toastExampleAdded"));
+              }
+            }}
+          >
+            <div className="field">
+              <label className="field-label" htmlFor="example">
+                {t("sentenceLabel")}
+              </label>
+              <textarea
+                id="example"
+                className="textarea"
+                rows={2}
+                maxLength={2000}
+                required
+                placeholder={t("sentencePlaceholder")}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            </div>
+            <div className="form-grid-2">
+              <div className="field">
+                <label className="field-label" htmlFor="example-lang">
+                  {t("languageLabel")}
+                </label>
+                <select
+                  id="example-lang"
+                  className="select"
+                  value={lang}
+                  onChange={(event) => setLang(event.target.value)}
+                >
+                  {Object.keys(LANGUAGES).map((code) => (
+                    <option key={code} value={code}>
+                      {languageLabel(code, uiLang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <LabelToggle idPrefix="example" label={label} setLabel={setLabel} t={t} />
+            </div>
+            <div>
+              <button id="example-add" type="submit" className="btn btn-primary" disabled={busy}>
+                {busy && <span className="spinner" aria-hidden="true" />}
+                {t("addExample")}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {mode === "many" && (
+          <form
+            className="form-stack"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setBulkDone("");
+              const latest = await send("examples/import", {
+                lines: bulkLines,
+                lang,
+                label: Number(label),
+              });
+              if (latest) {
+                const msg = summarizeImport(latest.result);
+                setBulkDone(msg);
+                setBulkLines("");
+                notify(msg);
+              }
+            }}
+          >
+            <div className="field">
+              <div className="field-header">
+                <label className="field-label" htmlFor="examples-bulk-lines">
+                  {t("pasteExamplesLabel")}
+                </label>
+                <span className="char-counter">
+                  {lineCount} {lineCount === 1 ? t("lineReady") : t("linesReady")}
+                </span>
+              </div>
+              <textarea
+                id="examples-bulk-lines"
+                className="textarea"
+                rows={5}
+                required
+                placeholder={t("pasteExamplesPlaceholder")}
+                value={bulkLines}
+                onChange={(event) => setBulkLines(event.target.value)}
+              />
+            </div>
+            <div className="form-grid-2">
+              <div className="field">
+                <label className="field-label" htmlFor="bulk-lang">
+                  {t("languageLabel")}
+                </label>
+                <select
+                  id="bulk-lang"
+                  className="select"
+                  value={lang}
+                  onChange={(event) => setLang(event.target.value)}
+                >
+                  {Object.keys(LANGUAGES).map((code) => (
+                    <option key={code} value={code}>
+                      {languageLabel(code, uiLang)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <LabelToggle idPrefix="bulk" label={label} setLabel={setLabel} t={t} />
+            </div>
+            <div className="form-footer-row">
+              <span className="field-hint">{t("appendNoteExamples")}</span>
+              <button
+                id="examples-bulk-submit"
+                type="submit"
+                className="btn btn-primary"
+                disabled={busy || lineCount === 0}
+              >
+                {busy && <span className="spinner" aria-hidden="true" />}
+                {busy ? t("adding") : t("addAllExamples")}
+              </button>
+            </div>
+            {bulkDone && (
+              <div className="banner banner-success" role="status">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span>{bulkDone}</span>
+              </div>
+            )}
+          </form>
+        )}
+
+        {mode === "csv" && (
+          <div className="form-stack">
+            <div
+              className={`dropzone${dragging ? " is-dragging" : ""}${busy ? " is-disabled" : ""}`}
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (!busy) setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={async (event) => {
+                event.preventDefault();
+                setDragging(false);
+                const [file] = event.dataTransfer.files;
+                await handleCsvFile(file);
+              }}
+            >
+              <div className="dropzone-icon" aria-hidden="true">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <span className="dropzone-title">
+                {busy ? t("dropCsvImporting") : t("dropCsvTitle")}
+              </span>
+              <span className="dropzone-sub">{t("dropCsvSub")}</span>
+              <input
+                id="csv"
+                className="dropzone-input"
+                type="file"
+                accept=".csv,text/csv"
+                aria-label={t("dropCsvSub")}
+                disabled={busy}
+                onChange={async (event) => {
+                  const input = event.target;
+                  const [file] = input.files;
+                  await handleCsvFile(file);
+                  input.value = "";
+                }}
+              />
+            </div>
+
+            <div className="form-footer-row">
+              <span className="field-hint">{t("appendNoteExamples")}</span>
+              <button
+                id="download-sample-csv"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={downloadSampleCsv}
+              >
+                {t("downloadSampleCsv")}
+              </button>
+            </div>
+
+            {bulkDone && (
+              <div className="banner banner-success" role="status">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span>{bulkDone}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {examples.length > 0 && (
         <>
           <div className="filter-bar">
             <div className="field">
-              <label className="sr-only" htmlFor="examples-search">Search training examples</label>
+              <label className="sr-only" htmlFor="examples-search">
+                {t("searchExamplesPlaceholder")}
+              </label>
               <input
                 id="examples-search"
                 className="input"
                 type="search"
-                placeholder="Search examples…"
+                placeholder={t("searchExamplesPlaceholder")}
                 value={query}
-                onChange={(event) => updateQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setVisibleCount(EXAMPLES_PAGE_SIZE);
+                }}
               />
             </div>
             <div className="field">
-              <label className="sr-only" htmlFor="examples-filter-lang">Filter by language</label>
+              <label className="sr-only" htmlFor="examples-filter-lang">
+                {t("languageLabel")}
+              </label>
               <select
                 id="examples-filter-lang"
                 className="select"
                 value={filterLang}
-                onChange={(event) => updateFilterLang(event.target.value)}
+                onChange={(event) => {
+                  setFilterLang(event.target.value);
+                  setVisibleCount(EXAMPLES_PAGE_SIZE);
+                }}
               >
-                <option value="all">All languages</option>
-                {Object.entries(LANGUAGES).map(([value, name]) => (
-                  <option key={value} value={value}>
-                    {name}
+                <option value="all">{t("allLanguages")}</option>
+                {Object.keys(LANGUAGES).map((code) => (
+                  <option key={code} value={code}>
+                    {languageLabel(code, uiLang)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label className="sr-only" htmlFor="examples-filter-label">Filter by label</label>
+              <label className="sr-only" htmlFor="examples-filter-label">
+                {t("thisIsLabel")}
+              </label>
               <select
                 id="examples-filter-label"
                 className="select"
                 value={filterLabel}
-                onChange={(event) => updateFilterLabel(event.target.value)}
+                onChange={(event) => {
+                  setFilterLabel(event.target.value);
+                  setVisibleCount(EXAMPLES_PAGE_SIZE);
+                }}
               >
-                <option value="all">All labels</option>
-                <option value="1">Rude</option>
-                <option value="0">Fine</option>
+                <option value="all">{t("allLabels")}</option>
+                <option value="1">{t("rude")}</option>
+                <option value="0">{t("fine")}</option>
               </select>
             </div>
           </div>
 
           <div className="filter-meta">
             <span>
-              Showing {shown.length} of {filtered.length} matching
-            </span>
-            <span>
-              Total: {examples.length} ({counts.rude} rude · {counts.fine} fine)
+              {t("showing")} {shown.length} {t("of")} {filtered.length} {t("matching")}
             </span>
           </div>
         </>
       )}
 
       {examples.length === 0 ? (
-        <p className="empty-state">
-          No training examples yet. Add examples above or import a CSV in the Bulk import tab.
-        </p>
+        <p className="empty-state">{t("noExamplesYet")}</p>
       ) : filtered.length === 0 ? (
-        <p className="empty-state">No training examples match the current filters.</p>
+        <p className="empty-state">{t("noExamplesMatch")}</p>
       ) : (
         <>
           <ul className="item-list">
-            {shown.map((item) => (
-              <li key={item.text} className="item-row">
-                <div className="item-body">
-                  <span className="item-text">{item.text}</span>
-                  <div className="item-tags">
-                    <span className={`tag ${item.label ? "tag-rude" : "tag-fine"}`}>
-                      {item.label ? "Rude" : "Fine"}
-                    </span>
-                    <span className="tag">{LANGUAGES[item.lang] ?? item.lang}</span>
+            {shown.map((item) => {
+              const confirming = confirmText === item.text;
+              const removing = removingText === item.text;
+              return (
+                <li key={item.text} className="item-row">
+                  <div className="item-body">
+                    <span className="item-text">{item.text}</span>
+                    <div className="item-tags">
+                      <span className={`tag ${item.label ? "tag-rude" : "tag-fine"}`}>
+                        {item.label ? t("rude") : t("fine")}
+                      </span>
+                      <span className="tag">{languageLabel(item.lang, uiLang)}</span>
+                    </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-danger-ghost btn-sm"
-                  disabled={busy}
-                  aria-label={`Remove ${item.text}`}
-                  onClick={() => send("examples/remove", { value: item.text })}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
+                  <div className="item-actions">
+                    {confirming ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={removing}
+                          onClick={() => handleRemove(item.text)}
+                        >
+                          {removing && <span className="spinner" aria-hidden="true" />}
+                          {t("confirm")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={removing}
+                          onClick={() => setConfirmText(null)}
+                        >
+                          {t("cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost btn-sm"
+                        disabled={busy}
+                        aria-label={`${t("remove")} ${item.text}`}
+                        onClick={() => setConfirmText(item.text)}
+                      >
+                        {t("remove")}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
 
           {remaining > 0 && (
@@ -730,13 +1270,315 @@ function Examples({ examples, send, busy, download }) {
                 id="examples-show-more"
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                onClick={() => setVisibleCount((count) => count + EXAMPLES_PAGE_SIZE)}
               >
-                Show {Math.min(PAGE_SIZE, remaining)} more ({remaining} remaining)
+                {t("showMore")} {Math.min(EXAMPLES_PAGE_SIZE, remaining)} {t("more")} ({remaining}{" "}
+                {t("remaining")})
               </button>
             </div>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+function LiveTestPanel({ send, notify, uiLang, t }) {
+  const [input, setInput] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [showJson, setShowJson] = useState(false);
+  const [results, setResults] = useState([]);
+  const [error, setError] = useState("");
+
+  const allLines = useMemo(
+    () => input.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+    [input],
+  );
+  const linesToTest = allLines.slice(0, MAX_LIVE_TEST_LINES);
+
+  async function runLiveTest(event) {
+    event.preventDefault();
+    if (linesToTest.length === 0 || testing) return;
+    setTesting(true);
+    setError("");
+    setResults([]);
+    setProgress({ done: 0, total: linesToTest.length });
+    const collected = [];
+    try {
+      for (let i = 0; i < linesToTest.length; i += 1) {
+        const line = linesToTest[i];
+        const reply = await call("/web/check", { body: { text: line } });
+        const payload = await reply.json();
+        collected.push({
+          id: `${Date.now()}-${i}`,
+          text: line,
+          payload,
+          lang: guessLang(line),
+          savedLabel: null, // null | "fine" | "rude" | "exists"
+          saving: false,
+          wordOpen: false,
+          wordInput: "",
+          wordSaving: false,
+          wordSaved: "",
+        });
+        setProgress({ done: i + 1, total: linesToTest.length });
+        setResults([...collected]);
+      }
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  function patchRow(id, update) {
+    setResults((prev) => prev.map((row) => (row.id === id ? { ...row, ...update } : row)));
+  }
+
+  async function saveExample(row, numericLabel) {
+    patchRow(row.id, { saving: true });
+    try {
+      await send(
+        "examples",
+        { text: row.text, lang: row.lang, label: numericLabel },
+        { silentError: true },
+      );
+      const kind = numericLabel === 1 ? "rude" : "fine";
+      patchRow(row.id, { saving: false, savedLabel: kind });
+      notify(numericLabel === 1 ? t("savedRude") : t("savedFine"));
+    } catch (problem) {
+      const exists = /already in the list/i.test(problem.message);
+      patchRow(row.id, { saving: false, savedLabel: exists ? "exists" : null });
+      if (exists) notify(t("alreadySaved"), "info");
+      else setError(problem.message);
+    }
+  }
+
+  async function blockWord(row) {
+    const candidate = row.wordInput.trim();
+    if (!candidate) return;
+    patchRow(row.id, { wordSaving: true });
+    try {
+      await send("words", { word: candidate }, { silentError: true });
+      patchRow(row.id, { wordSaving: false, wordSaved: candidate, wordInput: "", wordOpen: false });
+      notify(`${t("blockedToast")}: ${candidate}`);
+    } catch (problem) {
+      const exists = /already in the list/i.test(problem.message);
+      patchRow(row.id, { wordSaving: false });
+      if (exists) {
+        patchRow(row.id, { wordSaved: candidate, wordOpen: false });
+        notify(t("alreadySaved"), "info");
+      } else {
+        setError(problem.message);
+      }
+    }
+  }
+
+  return (
+    <section className="surface-card" aria-label={t("liveTestTitle")}>
+      <div className="section-head">
+        <div>
+          <div className="section-title-row">
+            <h2>{t("liveTestTitle")}</h2>
+            <span className="status-pill is-instant">{t("liveTestBadge")}</span>
+          </div>
+          <p>{t("liveTestDesc")}</p>
+        </div>
+        <label className="json-toggle">
+          <input
+            id="live-test-json-toggle"
+            type="checkbox"
+            checked={showJson}
+            onChange={(event) => setShowJson(event.target.checked)}
+          />
+          <span>{t("showRawJson")}</span>
+        </label>
+      </div>
+
+      <form className="form-stack" onSubmit={runLiveTest}>
+        <div className="field">
+          <div className="field-header">
+            <label className="field-label" htmlFor="live-test-input">
+              {t("liveTestInputLabel")}
+            </label>
+            <span className="char-counter">
+              {allLines.length} {allLines.length === 1 ? t("wishReady") : t("wishesReady")}
+            </span>
+          </div>
+          <textarea
+            id="live-test-input"
+            className="textarea"
+            rows={4}
+            placeholder={t("liveTestPlaceholder")}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+          />
+          {allLines.length > MAX_LIVE_TEST_LINES && (
+            <span className="field-hint">{t("maxLinesNotice")}</span>
+          )}
+        </div>
+        <div className="action-bar">
+          <button
+            id="live-test-clear"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={testing || (!input && results.length === 0)}
+            onClick={() => {
+              setInput("");
+              setResults([]);
+              setError("");
+            }}
+          >
+            {t("clear")}
+          </button>
+          <button
+            id="live-test-submit"
+            type="submit"
+            className="btn btn-primary"
+            disabled={testing || linesToTest.length === 0}
+          >
+            {testing && <span className="spinner" aria-hidden="true" />}
+            {testing
+              ? `${t("testingProgress")} ${progress.done} / ${progress.total}…`
+              : t("runTest")}
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <div className="banner banner-error" style={{ marginTop: "1rem" }} role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {results.length === 0 && !testing ? (
+        <p className="empty-state" style={{ marginTop: "1.25rem" }}>
+          {t("liveTestEmpty")}
+        </p>
+      ) : (
+        <div className="live-results">
+          {results.map((row) => {
+            const tier = riskTier(row.payload.score, row.payload.flagged);
+            const pct = Math.round(row.payload.score * 100);
+            const badgeText =
+              tier === "rude"
+                ? t("verdictRude")
+                : tier === "borderline"
+                  ? t("verdictBorderline")
+                  : t("verdictFine");
+
+            return (
+              <article key={row.id} className={`live-test-card is-${tier}`}>
+                <div className="live-test-top">
+                  <div className="live-test-text">{row.text}</div>
+                  <div className="live-test-score">
+                    <span className={`tag tag-${tier}`}>{badgeText}</span>
+                    <strong className="live-score-num">{pct}%</strong>
+                  </div>
+                </div>
+
+                <ScoreMeter
+                  score={row.payload.score}
+                  flagged={row.payload.flagged}
+                  label={t("meterLabel")}
+                  cutoffLabel={t("thresholdCutoff")}
+                />
+
+                <div className="live-test-meta">
+                  <span>
+                    {row.payload.reason === "word_list"
+                      ? t("wordListBlocked")
+                      : t("aiModelEvaluated")}
+                  </span>
+                  {row.payload.model_version && (
+                    <span className="mono-badge">{row.payload.model_version}</span>
+                  )}
+                  {row.wordSaved && (
+                    <span className="status-pill is-instant">
+                      {t("blockedToast")}: {row.wordSaved}
+                    </span>
+                  )}
+                </div>
+
+                {showJson && (
+                  <pre className="json-preview">{JSON.stringify(row.payload, null, 2)}</pre>
+                )}
+
+                <div className="fix-toolbar">
+                  <select
+                    className="select select-compact"
+                    aria-label={t("languageLabel")}
+                    value={row.lang}
+                    onChange={(event) => patchRow(row.id, { lang: event.target.value })}
+                  >
+                    {Object.keys(LANGUAGES).map((code) => (
+                      <option key={code} value={code}>
+                        {languageLabel(code, uiLang)}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={row.saving || row.savedLabel === "fine" || row.savedLabel === "exists"}
+                    onClick={() => saveExample(row, 0)}
+                  >
+                    {row.savedLabel === "fine"
+                      ? `${t("savedFine")} ✓`
+                      : row.savedLabel === "exists"
+                        ? t("alreadySaved")
+                        : t("saveAsFine")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={row.saving || row.savedLabel === "rude" || row.savedLabel === "exists"}
+                    onClick={() => saveExample(row, 1)}
+                  >
+                    {row.savedLabel === "rude"
+                      ? `${t("savedRude")} ✓`
+                      : row.savedLabel === "exists"
+                        ? t("alreadySaved")
+                        : t("saveAsRude")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => patchRow(row.id, { wordOpen: !row.wordOpen })}
+                  >
+                    {t("addBadWordBtn")}
+                  </button>
+                </div>
+
+                {row.wordOpen && (
+                  <div className="inline-block-word">
+                    <input
+                      type="text"
+                      className="input"
+                      maxLength={100}
+                      placeholder={t("badWordInputPlaceholder")}
+                      value={row.wordInput}
+                      onChange={(event) => patchRow(row.id, { wordInput: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={row.wordSaving || !row.wordInput.trim()}
+                      onClick={() => blockWord(row)}
+                    >
+                      {row.wordSaving && <span className="spinner" aria-hidden="true" />}
+                      {t("blockWord")}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );
