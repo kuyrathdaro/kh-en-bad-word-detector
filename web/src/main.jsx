@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import AdminPage from "./AdminPage.jsx";
 import CheckPage from "./CheckPage.jsx";
+import BrandLogo from "./components/BrandLogo.jsx";
 import { checkHealth } from "./api.js";
 import { createTranslator } from "./i18n.js";
 import "./style.css";
@@ -83,19 +84,7 @@ function App() {
         <div className={`site-header-inner${admin ? " is-admin" : ""}`}>
           <a href="#" className="brand" id="brand-link">
             <span className="brand-mark" aria-hidden="true">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 3 5 6v6c0 4.8 3 8.8 7 10 4-1.2 7-5.2 7-10V6l-7-3Z" />
-                <path d="m9 12.2 2.1 2.1 4-4.2" />
-              </svg>
+              <BrandLogo size={32} />
             </span>
             <span className="brand-text">{t("brand")}</span>
           </a>

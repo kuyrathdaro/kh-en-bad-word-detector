@@ -279,13 +279,21 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   flex-shrink: 0;
-  box-shadow: 0 2px 6px -1px hsla(164, 68%, 20%, 0.32);
+  box-shadow: 0 2px 8px -2px hsla(164, 68%, 16%, 0.35);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.brand:hover .brand-mark {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -2px hsla(164, 68%, 16%, 0.42);
+}
+
+.brand-logo {
+  display: block;
 }
 
 .header-controls {
@@ -509,13 +517,12 @@ select {
 .decision-empty-icon {
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 3px 10px -2px hsla(164, 68%, 16%, 0.28);
 }
 
 .decision-empty-head strong {
