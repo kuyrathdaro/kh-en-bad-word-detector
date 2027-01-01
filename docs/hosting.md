@@ -35,10 +35,28 @@ The pages hold no secrets. The admin types the password, and it goes only to the
    - `HF_TOKEN`: the token from step 2.
 
    and this **variable**: `DATA_REPO`, for example `your-name/detector-data`.
-5. Push this repository to the Space. The first push needs `--force`, because it replaces the
-   placeholder files the new Space starts with:
-   `git push --force https://huggingface.co/spaces/your-name/your-space main`
+5. Connect GitHub to the Space, as described below.
 6. Open `https://your-name-your-space.hf.space/health`. It should say `{"status":"ok"}`.
+
+### Connect GitHub to the Space
+
+The workflow `.github/workflows/deploy-space.yml` copies `main` to the Space after each merge.
+Set it up once. A phone browser is enough.
+
+1. **Make a token.** On Hugging Face, open Settings, then Access Tokens, and create a new
+   **fine-grained** token. Under the repository permissions pick only your Space and tick
+   write access to its contents. This is a second token, not the dataset one. Copy it.
+2. **Give it to GitHub.** In this repository on GitHub open Settings, then Secrets and
+   variables, then Actions. On the **Secrets** tab add `HF_SPACE_TOKEN` and paste the token.
+3. **Name the Space.** On the **Variables** tab next to it add `HF_SPACE` with your Hugging
+   Face name and the Space's name, for example `your-name/your-space`, not the full link.
+4. **Do the first copy.** Open the Actions tab, choose **Copy to Hugging Face Space**, press
+   **Run workflow**, tick **Replace everything in the Space** and run it. The tick is needed
+   once, because a new Space starts with placeholder files.
+
+From then on every merge goes online by itself, without the tick. If someone edits files
+directly in the Space, the next copy fails instead of overwriting them; run it with the tick
+to replace them. To pause deploys, delete the `HF_SPACE` variable.
 
 ## 2. Netlify: the pages
 

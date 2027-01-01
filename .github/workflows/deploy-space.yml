@@ -1,0 +1,33 @@
+name: Copy to Hugging Face Space
+# Puts main online after each merge. Setup: docs/hosting.md.
+# Without the HF_SPACE variable it is skipped, so removing that variable pauses deploys.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: Replace everything in the Space (needed the first time)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: deploy-space
+jobs:
+  copy:
+    if: vars.HF_SPACE != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Without "replace", git refuses to overwrite changes made directly in the Space.
+      - name: Push to the Space
+        env:
+          HF_SPACE: ${{ vars.HF_SPACE }}
+          HF_SPACE_TOKEN: ${{ secrets.HF_SPACE_TOKEN }}
+          FORCE: ${{ inputs.replace && '--force' || '' }}
+        run: |
+          git config credential.https://huggingface.co.helper \
+            '!f() { echo "username=${HF_SPACE%%/*}"; echo "password=$HF_SPACE_TOKEN"; }; f'
+          git push $FORCE "https://huggingface.co/spaces/$HF_SPACE" HEAD:main
