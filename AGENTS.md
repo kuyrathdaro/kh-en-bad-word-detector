@@ -66,7 +66,6 @@ Pull requests also run the real model, the Docker container and the Space in CI
 
 - **Pull requests only.** Changes reach `main` only through a pull request. Merge one only
   when Rathdaro has typed that it should be merged.
-- **No deploys during the dev phase.** `docs/hosting.md` is for later.
 - **No tokens or secrets** in the repo or in notebooks.
 - **Khmer stays in Khmer script, never Thai.** Khmer typed in Latin letters is the separate
   `km-latn` language in the data; leave it as it is.
