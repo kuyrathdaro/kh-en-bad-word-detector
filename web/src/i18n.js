@@ -286,6 +286,17 @@ export const TRANSLATIONS = {
     modelNoticeBody:
       "First checks a blocked word list for instant results, then uses a custom Khmer/English AI model (XLM-RoBERTa) to understand sentence tone and context.",
     viewModelOnHf: "View model on Hugging Face",
+    modelPerfTitle: "Model performance",
+    trainedOnLabel: "Trained on",
+    bestEpochLabel: "Best epoch",
+    testSetLabel: "Test set",
+    trainAccuracy: "Train accuracy",
+    testAccuracy: "Test accuracy",
+    testF1: "Test F1",
+    precisionLabel: "Precision",
+    recallLabel: "Recall",
+    accuracyRetrainNote:
+      "Your current model predates accuracy logging — retrain once in Colab to also display Train & Test accuracy.",
   },
   km: {
     brand: "កម្មវិធីពិនិត្យពាក្យជូនពរ",
@@ -507,6 +518,17 @@ export const TRANSLATIONS = {
     modelNoticeBody:
       "ប្រព័ន្ធពិនិត្យតាមបញ្ជីពាក្យហាមឃាត់ជាមុនសិន រួចប្រើម៉ូដែល AI (XLM-RoBERTa) ដែលបានបង្រៀនសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស ដើម្បីយល់អត្ថន័យប្រយោគ។",
     viewModelOnHf: "មើលម៉ូដែលលើ Hugging Face",
+    modelPerfTitle: "ប្រសិទ្ធភាពម៉ូដែល AI",
+    trainedOnLabel: "បង្រៀនលើ",
+    bestEpochLabel: "ជុំល្អបំផុត",
+    testSetLabel: "ទិន្នន័យសាកល្បង",
+    trainAccuracy: "ភាពត្រឹមត្រូវបង្រៀន (Train)",
+    testAccuracy: "ភាពត្រឹមត្រូវសាកល្បង (Test)",
+    testF1: "ពិន្ទុ Test F1",
+    precisionLabel: "Precision",
+    recallLabel: "Recall",
+    accuracyRetrainNote:
+      "ម៉ូដែលបច្ចុប្បន្នមិនទាន់មានកំណត់ត្រា Accuracy ទេ — បង្រៀនម្តងទៀតក្នុង Colab ដើម្បីបង្ហាញ Train & Test accuracy។",
   },
 };
 

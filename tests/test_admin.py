@@ -167,3 +167,37 @@ def test_failed_save_is_reported_and_changes_nothing(client, monkeypatch, tmp_pa
     reply = client.post("/admin/api/words", json={"word": "ល្ងង់"}, headers=auth())
     assert reply.status_code == 502
     assert client.get("/admin/api/data", headers=auth()).json()["words"] == []
+
+
+def test_model_metrics_requires_admin_and_returns_metrics(client):
+    assert client.get("/admin/api/model-metrics").status_code == 401
+
+    sample = {
+        "model_version": "kuyrathdaro/xlmr-kh-en-wish-moderator@main",
+        "metrics": {
+            "trained_on": 520,
+            "epochs": 10,
+            "best_epoch": 3,
+            "xlmr_train": {"km": {"n": 180, "accuracy": 0.98, "precision": 0.97, "recall": 0.99, "f1": 0.98}},
+            "xlmr_after": {"km": {"n": 40, "accuracy": 0.95, "precision": 0.95, "recall": 0.95, "f1": 0.95}},
+        },
+    }
+    main.app.state.model_client = httpx.AsyncClient(
+        base_url="http://model",
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=sample)),
+    )
+    reply = client.get("/admin/api/model-metrics", headers=auth())
+    assert reply.status_code == 200
+    assert reply.json() == sample
+
+    def fail(req):
+        raise httpx.ConnectError("offline", request=req)
+
+    main.app.state.model_client = httpx.AsyncClient(
+        base_url="http://model",
+        transport=httpx.MockTransport(fail),
+    )
+    fallback = client.get("/admin/api/model-metrics", headers=auth())
+    assert fallback.status_code == 200
+    assert fallback.json() == {"model_version": None, "metrics": None}
+

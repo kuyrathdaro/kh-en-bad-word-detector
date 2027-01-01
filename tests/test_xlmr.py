@@ -350,3 +350,22 @@ def test_finetune_restores_embeddings_and_skips_embedding_weight_decay(tmp_path)
     assert torch.equal(after, before)
 
 
+def test_finetune_records_accuracy_and_serves_metrics(tmp_path, monkeypatch):
+    tiny = make_tiny(tmp_path / "tiny", 1)
+    assert XlmrModel(tiny).metrics is None
+
+    out = tmp_path / "tuned"
+    summary = finetune(SEED_PATH, out, base=tiny, epochs=2, lr=1e-3)
+    assert set(summary["xlmr_train"]) == {"en", "km"}
+    for split in ("xlmr_train", "xlmr_after"):
+        for lang_metrics in summary[split].values():
+            assert 0.0 <= lang_metrics["accuracy"] <= 1.0
+
+    loaded = XlmrModel(str(out))
+    assert loaded.metrics == summary
+
+    monkeypatch.setenv("MODEL", str(out))
+    with TestClient(app) as client:
+        reply = client.get("/metrics")
+    assert reply.status_code == 200
+    assert reply.json() == {"model_version": "tuned", "metrics": summary}

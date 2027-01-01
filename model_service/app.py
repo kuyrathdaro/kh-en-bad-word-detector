@@ -14,6 +14,7 @@ class BaselineModel:
         saved = joblib.load(path)
         self.pipeline = saved["pipeline"]
         self.version = saved["version"]
+        self.metrics = None
 
     def score(self, text: str) -> float:
         return float(self.pipeline.predict_proba([text])[0, 1])
@@ -51,6 +52,15 @@ class PredictResponse(BaseModel):
 def health(request: Request) -> dict:
     model = getattr(request.app.state, "model", None)
     return {"status": "ok", "model_version": getattr(model, "version", None)}
+
+
+@app.get("/metrics")
+def metrics(request: Request) -> dict:
+    model = getattr(request.app.state, "model", None)
+    return {
+        "model_version": getattr(model, "version", None),
+        "metrics": getattr(model, "metrics", None),
+    }
 
 
 @app.post("/predict")
