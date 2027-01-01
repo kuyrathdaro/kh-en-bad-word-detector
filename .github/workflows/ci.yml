@@ -63,7 +63,7 @@ jobs:
           echo "ready after about $((i * 2)) seconds"
           check "you are a stupid idiot" | tee /dev/stderr | grep -q '"flagged":true'
           check "thank you for inviting us" | tee /dev/stderr | grep -q '"flagged":false'
-          curl -sf localhost:8000/ | grep -q "wish moderator"
+          curl -sf localhost:8000/ | grep -iq "wish moderator"
       - if: always()
         run: |
           docker stats --no-stream

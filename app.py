@@ -47,7 +47,7 @@ page = gr.Interface(
     check_lines,
     gr.Textbox(label="Sentences, one per line (up to 200)", lines=6),
     gr.Dataframe(headers=["Sentence", "Result", "Score"], label="Results"),
-    title="Khmer/English wish moderator",
+    title="Khmer/English Wish Moderator",
     description="Rude Khmer is only caught when it is on the admin's word list, for now.",
     flagging_mode="never",
     api_name=False,

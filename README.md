@@ -1,5 +1,5 @@
 ---
-title: Khmer/English wish moderator
+title: Khmer/English Wish Moderator
 emoji: 💬
 colorFrom: blue
 colorTo: red
@@ -12,7 +12,7 @@ preload_from_hub:
   - unitary/multilingual-toxic-xlm-roberta
 ---
 
-# Khmer/English wish moderator
+# Khmer/English Wish Moderator
 
 Scores a message in Khmer or English from 0 to 1 and flags rude ones. Other apps call it
 over HTTP, and it has a page to try it and an admin page.
