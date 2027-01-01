@@ -84,6 +84,12 @@ export const TRANSLATIONS = {
     recentChecks: "Recent checks",
     recentChecksHint: "This tab only · not saved",
     meterLabel: "Rudeness score",
+    privacyNoticeTitle: "Privacy & data",
+    privacyNoticeBody:
+      "Messages checked here are sent to the server only to calculate a score and are never stored or logged. Still, avoid pasting private details like phone numbers, addresses, or passwords.",
+    accuracyNoticeTitle: "AI accuracy notice",
+    accuracyNoticeBody:
+      "Scores are automated estimates and can be wrong — especially on slang, sarcasm, or very short phrases. Do not rely on this tool alone; always keep human review for important decisions.",
 
     // Admin Sign In
     adminSignIn: "Admin sign in",
@@ -259,6 +265,12 @@ export const TRANSLATIONS = {
     recentChecks: "ការពិនិត្យថ្មីៗ",
     recentChecksHint: "ក្នុងផ្ទាំងនេះប៉ុណ្ណោះ · មិនបានរក្សាទុក",
     meterLabel: "ពិន្ទុភាពមិនសមរម្យ",
+    privacyNoticeTitle: "ភាពឯកជន និងទិន្នន័យ",
+    privacyNoticeBody:
+      "សារដែលពិនិត្យនៅទីនេះត្រូវបានផ្ញើទៅម៉ាស៊ីនបម្រើសម្រាប់គណនាពិន្ទុប៉ុណ្ណោះ ហើយមិនត្រូវបានរក្សាទុក ឬកត់ត្រាទេ។ ទោះជាយ៉ាងណា សូមជៀសវាងការបញ្ចូលព័ត៌មានផ្ទាល់ខ្លួនសម្ងាត់ (លេខទូរសព្ទ អាសយដ្ឋាន ឬពាក្យសម្ងាត់)។",
+    accuracyNoticeTitle: "ការព្រមានអំពីភាពត្រឹមត្រូវនៃ AI",
+    accuracyNoticeBody:
+      "ពិន្ទុទាំងនេះជាការប៉ាន់ស្មានស្វ័យប្រវត្តិ ហើយអាចមានកំហុស ជាពិសេសលើពាក្យនិយាយលេង ពាក្យបញ្ឆិតបញ្ឆៀង ឬពាក្យខ្លីពេក។ សូមកុំពឹងផ្អែកទាំងស្រុងលើឧបករណ៍នេះ — គួរមានមនុស្សពិនិត្យបន្ថែមសម្រាប់ការសម្រេចចិត្តសំខាន់ៗ។",
 
     // Admin Sign In
     adminSignIn: "ចូលគណនីអ្នកគ្រប់គ្រង",
