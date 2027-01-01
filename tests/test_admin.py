@@ -150,6 +150,15 @@ def test_hub_storage_refuses_a_public_dataset(monkeypatch, tmp_path):
         store.HubFiles("me/data", "token")
 
 
+def test_hub_storage_allows_public_dataset_when_opted_in(monkeypatch, tmp_path):
+    FakeHub(tmp_path, private=False).install(monkeypatch)
+    store.Store(store.HubFiles("me/data", "token", allow_public=True)).add("words", {"word": "ល្ងង់"})
+    monkeypatch.setenv("DATA_REPO", "me/data")
+    monkeypatch.setenv("HF_TOKEN", "token")
+    monkeypatch.setenv("ALLOW_PUBLIC_DATA_REPO", "true")
+    assert main.open_store().rows("words") == [{"word": "ល្ងង់"}]
+
+
 def test_failed_save_is_reported_and_changes_nothing(client, monkeypatch, tmp_path):
     hub = FakeHub(tmp_path)
     hub.install(monkeypatch)

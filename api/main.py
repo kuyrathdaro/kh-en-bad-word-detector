@@ -36,7 +36,12 @@ log = logging.getLogger("uvicorn.error")
 def open_store() -> Store:
     repo = os.getenv("DATA_REPO")
     if repo:
-        return Store(HubFiles(repo, os.environ["HF_TOKEN"]))
+        allow_public = os.getenv("ALLOW_PUBLIC_DATA_REPO", "").strip().lower() in ("1", "true", "yes")
+        if allow_public:
+            log.warning(
+                "ALLOW_PUBLIC_DATA_REPO is enabled: do not save real private messages in %s", repo
+            )
+        return Store(HubFiles(repo, os.environ["HF_TOKEN"], allow_public=allow_public))
     log.warning("DATA_REPO is not set: admin changes stay on this machine's disk only")
     return Store(LocalFiles(Path(os.getenv("DATA_DIR", "data/private/admin"))))
 
