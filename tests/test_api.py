@@ -75,9 +75,11 @@ def test_model_failure_becomes_503(make_client):
 
 @pytest.mark.skipif(not main.WEB_DIR.is_dir(), reason="page not built: npm run build in web/")
 def test_serves_the_web_page(make_client):
-    reply = make_client(scores(0.1)).get("/")
-    assert reply.status_code == 200
-    assert "wish moderator" in reply.text.lower()
+    client = make_client(scores(0.1))
+    for path in ("/", "/admin"):
+        reply = client.get(path)
+        assert reply.status_code == 200
+        assert "wish moderator" in reply.text.lower()
 
 
 def test_only_the_pages_address_may_call_from_a_browser():

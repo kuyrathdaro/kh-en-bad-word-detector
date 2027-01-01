@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
@@ -135,4 +136,10 @@ app.include_router(admin.router)
 
 # Last, so the routes above win over files. Missing until the page is built.
 if WEB_DIR.is_dir():
+
+    @app.get("/admin", include_in_schema=False)
+    @app.get("/admin/", include_in_schema=False)
+    def admin_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html")
+
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
