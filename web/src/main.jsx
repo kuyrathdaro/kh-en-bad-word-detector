@@ -62,6 +62,7 @@ function App() {
       window.history.pushState({}, "", "/");
     }
     setAdmin(false);
+    window.scrollTo(0, 0);
   }
 
   useEffect(() => {
