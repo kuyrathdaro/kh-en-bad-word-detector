@@ -27,8 +27,8 @@ def build_pipeline() -> Pipeline:
 
 
 def load_rows(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return [r for r in csv.DictReader(f) if (r.get("text") or "").strip()]
 
 
 def report(rows: list[dict]) -> None:

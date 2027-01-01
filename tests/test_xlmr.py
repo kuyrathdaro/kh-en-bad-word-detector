@@ -120,3 +120,47 @@ def test_finetune_accepts_a_language_with_a_single_message(tmp_path):
     base = make_tiny(tmp_path / "tiny", 1)
     summary = finetune(data, tmp_path / "out", base=base, epochs=1)
     assert summary["trained_on"] == 33
+
+
+def test_finetune_handles_small_multilang_and_imbalanced_data(tmp_path):
+    rows = [
+        ("en rude one", "en", "1"),
+        ("en rude two", "en", "1"),
+        ("en fine one", "en", "0"),
+        ("en fine two", "en", "0"),
+        ("en fine three", "en", "0"),
+        ("en fine four", "en", "0"),
+        ("en fine five", "en", "0"),
+        ("អាឆ្កែ", "km", "1"),
+        ("អាល្ងង់", "km", "1"),
+        ("សូមអបអរសាទរ", "km", "0"),
+        ("អរគុណច្រើន", "km", "0"),
+        ("ជួបគ្នាថ្ងៃស្អែក", "km", "0"),
+        ("ម្ហូបឆ្ងាញ់ណាស់", "km", "0"),
+        ("អ្នកស្អាតណាស់", "km", "0"),
+        ("ah chkae one", "km-latn", "1"),
+        ("ah chkae two", "km-latn", "1"),
+        ("orkun one", "km-latn", "0"),
+        ("orkun two", "km-latn", "0"),
+        ("en rude one", "en", "1"),  # duplicate should be dropped before splitting
+    ]
+    data = tmp_path / "imbalanced.csv"
+    lines = ["text,lang,label", *(f"{t},{lang},{label}" for t, lang, label in rows)]
+    data.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    base = make_tiny(tmp_path / "tiny", 1)
+    out = tmp_path / "out"
+    summary = finetune(data, out, base=base, epochs=1)
+    assert set(summary["thresholds"]) == {"0.3", "0.4", "0.5", "0.6", "0.7"}
+    assert json.loads((out / "metrics.json").read_text()) == summary
+    assert summary["trained_on"] == 12
+
+
+def test_notebook_is_valid_json_and_pins_sklearn():
+    import re
+
+    nb_path = Path(__file__).parent.parent / "notebooks" / "finetune_xlmr.ipynb"
+    raw = nb_path.read_text(encoding="utf-8")
+    nb = json.loads(raw)
+    sources = "\n".join("".join(cell["source"]) for cell in nb["cells"])
+    assert "scikit-learn==1.10.0" in sources
+    assert re.search(r"\bhf_[A-Za-z0-9]{10,}\b", raw) is None

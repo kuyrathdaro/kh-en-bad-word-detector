@@ -110,12 +110,16 @@ you are an idiot,en,1
 `lang` is `en`, `km` (Khmer script) or `km-latn` (Khmer typed in Latin letters). `label` is
 `1` for rude, `0` for fine. In Excel, save as "CSV UTF-8", or the Khmer text is lost.
 
-To teach the model itself, add labelled examples there and download `examples.csv`. Then
-open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb) in Colab or Kaggle
-with a GPU and give it that file. Include rude and fine messages in both languages, or the
-model can forget its English. The notebook compares the small baseline, XLM-R before and
-XLM-R after on messages none of them trained on. Uploading the result to Hugging Face Hub
-is optional and off by default.
+To teach the model itself, open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb)
+in Colab ([Open in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-bad-word-detector/blob/main/notebooks/finetune_xlmr.ipynb))
+or Kaggle with a GPU. It can pull `examples.csv` (and an optional fixed `test.csv`) directly
+from your private `DATA_REPO` using a `HF_TOKEN` secret, or use a file you download from
+the admin page. Include rude and fine messages in every language (including contrast pairs),
+or the model can forget its English. The notebook compares the small baseline, XLM-R before
+and XLM-R after on messages none of them trained on, plus scores across candidate thresholds
+(`0.3`–`0.7`). Uploading the result to Hugging Face Hub is optional and off by default; if
+you point the Space at a private model, give the Space's `HF_TOKEN` read access to that
+model repository too.
 
 To run the small baseline instead of XLM-R:
 
