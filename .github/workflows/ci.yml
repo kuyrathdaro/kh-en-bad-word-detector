@@ -75,6 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       API_KEY: ci-only-key
+      GRADIO_SSR_MODE: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
