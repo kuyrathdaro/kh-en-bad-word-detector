@@ -284,7 +284,7 @@ export const TRANSLATIONS = {
     healthLowData: "has few examples",
     modelNoticeTitle: "About the AI model",
     modelNoticeBody:
-      "Powered by a fine-tuned XLM-RoBERTa model trained on Khmer, Khmer Latin, and English wishes, paired with an instant word-list filter.",
+      "First checks a blocked word list for instant results, then uses a custom Khmer/English AI model (XLM-RoBERTa) to understand sentence tone and context.",
     viewModelOnHf: "View model on Hugging Face",
   },
   km: {
@@ -505,7 +505,7 @@ export const TRANSLATIONS = {
     healthLowData: "មានទិន្នន័យតិចនៅឡើយ",
     modelNoticeTitle: "អំពីម៉ូដែល AI",
     modelNoticeBody:
-      "ដំណើរការដោយម៉ូដែល XLM-RoBERTa ដែលបានបង្រៀនបន្ថែមសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស រួមជាមួយបញ្ជីពាក្យហាមឃាត់ភ្លាមៗ។",
+      "ប្រព័ន្ធពិនិត្យតាមបញ្ជីពាក្យហាមឃាត់ជាមុនសិន រួចប្រើម៉ូដែល AI (XLM-RoBERTa) ដែលបានបង្រៀនសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស ដើម្បីយល់អត្ថន័យប្រយោគ។",
     viewModelOnHf: "មើលម៉ូដែលលើ Hugging Face",
   },
 };

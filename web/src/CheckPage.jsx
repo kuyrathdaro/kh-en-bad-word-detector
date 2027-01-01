@@ -271,8 +271,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
   ).length;
   const rudeCount = batchRows.filter((row) => row.result.flagged).length;
   const totalSafeCount = safeCount + borderlineCount;
-  const batchModelVersion =
-    batchRows.find((row) => row.result.model_version)?.result.model_version ?? null;
   const filteredBatchRows = batchRows.filter((row) => {
     if (batchFilter === "rude") return row.result.flagged;
     if (batchFilter === "safe") return !row.result.flagged;
@@ -309,20 +307,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
             {t("modeBatch")}
           </button>
         </div>
-
-        {modelVersion && (
-          <a
-            href={modelHubUrl(modelVersion)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`model-live-pill is-${apiStatus || "online"}`}
-            title={`${t("viewModelOnHf")}: ${modelVersion}`}
-          >
-            <span className="model-live-dot" aria-hidden="true" />
-            <span className="model-live-name">{modelVersion}</span>
-            <span aria-hidden="true">↗</span>
-          </a>
-        )}
       </div>
 
       {mode === "single" ? (
@@ -571,11 +555,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                             ? t("layerAiModelSkipped")
                             : `${t("aiModelEvaluated")} (${percent}%)`}
                         </span>
-                        {result.model_version && (
-                          <span className="mono-badge layer-model-badge">
-                            {result.model_version}
-                          </span>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -760,7 +739,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                     </span>
                   </div>
                 )}
-                {batchModelVersion && <span className="mono-badge">{batchModelVersion}</span>}
               </div>
 
               {batchRows.length > 0 && (
@@ -901,11 +879,15 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                 href={modelHubUrl(modelVersion)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="notice-model-link"
+                className={`model-live-pill is-${apiStatus || "online"}`}
+                title={t("viewModelOnHf")}
               >
-                {t("viewModelOnHf")} <span aria-hidden="true">↗</span>
+                <span className="model-live-dot" aria-hidden="true" />
+                <span className="model-live-name">
+                  {modelVersion || "kuyrathdaro/xlmr-kh-en-wish-moderator"}
+                </span>
+                <span aria-hidden="true">↗</span>
               </a>
-              {modelVersion && <span className="mono-badge">{modelVersion}</span>}
             </div>
           </div>
         </div>

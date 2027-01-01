@@ -215,14 +215,6 @@ function App() {
             >
               {t("footerSpace")}
             </a>
-            <span aria-hidden="true" className="footer-sep">·</span>
-            <a
-              href="https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t("footerModel")}
-            </a>
           </nav>
         </div>
       </footer>
