@@ -62,6 +62,7 @@ export default function AdminPage({ lang, t }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [data, setData] = useState(null);
+  const [modelInfo, setModelInfo] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("words");
@@ -81,6 +82,15 @@ export default function AdminPage({ lang, t }) {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 3500);
     toastTimers.current.push(timer);
+  }
+
+  async function fetchModelMetrics(pw = password) {
+    try {
+      const info = await (await call("/admin/api/model-metrics", { password: pw })).json();
+      setModelInfo(info);
+    } catch {
+      // Optional card: ignore if older backend or model service is unavailable.
+    }
   }
 
   // Runs one admin API request; returns updated data or null on failure.
@@ -123,6 +133,7 @@ export default function AdminPage({ lang, t }) {
 
   function signOut() {
     setData(null);
+    setModelInfo(null);
     setPassword("");
     setShowPassword(false);
     setError("");
@@ -183,7 +194,7 @@ export default function AdminPage({ lang, t }) {
             className="form-stack"
             onSubmit={async (event) => {
               event.preventDefault();
-              await safeSend("data");
+              if (await safeSend("data")) fetchModelMetrics(password);
             }}
           >
             <div className="field">
@@ -243,7 +254,10 @@ export default function AdminPage({ lang, t }) {
             className="btn btn-secondary btn-sm"
             disabled={busy}
             onClick={async () => {
-              if (await safeSend("data")) notify(t("refreshedToast"));
+              if (await safeSend("data")) {
+                fetchModelMetrics();
+                notify(t("refreshedToast"));
+              }
             }}
           >
             {t("refresh")}
@@ -301,6 +315,7 @@ export default function AdminPage({ lang, t }) {
       )}
 
       <OverviewCard words={data.words} examples={data.examples} uiLang={lang} t={t} />
+      <ModelMetricsCard modelInfo={modelInfo} uiLang={lang} t={t} />
 
       <div className="admin-tabs" role="tablist" aria-label={t("adminWorkspace")}>
         <button
@@ -516,6 +531,187 @@ function OverviewCard({ words, examples, uiLang, t }) {
           })()}
         </div>
       </div>
+    </section>
+  );
+}
+
+function fmtPct(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—";
+}
+
+function weightedAverage(section, field) {
+  if (!section) return null;
+  let totalWeight = 0;
+  let weightedSum = 0;
+  for (const entry of Object.values(section)) {
+    if (typeof entry?.[field] !== "number" || typeof entry?.n !== "number" || entry.n <= 0) {
+      return null;
+    }
+    weightedSum += entry[field] * entry.n;
+    totalWeight += entry.n;
+  }
+  return totalWeight > 0 ? weightedSum / totalWeight : null;
+}
+
+function macroAverage(section, field) {
+  if (!section) return null;
+  const values = Object.values(section)
+    .map((entry) => entry?.[field])
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
+  if (values.length === 0) return null;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function ModelMetricsCard({ modelInfo, uiLang, t }) {
+  const metrics = modelInfo?.metrics;
+  const after = metrics?.xlmr_after;
+  if (!after || Object.keys(after).length === 0) return null;
+
+  const before = metrics.xlmr_before || null;
+  const train = metrics.xlmr_train || null;
+
+  const preferredOrder = ["km", "km-latn", "en"];
+  const extraLangs = Object.keys(after)
+    .filter((code) => !preferredOrder.includes(code))
+    .sort();
+  const langCodes = [...preferredOrder.filter((code) => code in after), ...extraLangs];
+
+  const totalTestN = langCodes.reduce((sum, code) => sum + (after[code]?.n || 0), 0);
+  const overallTrainAcc = weightedAverage(train, "accuracy");
+  const overallTestAcc = weightedAverage(after, "accuracy");
+  const macroF1 = macroAverage(after, "f1");
+  const macroPrecision = macroAverage(after, "precision");
+  const macroRecall = macroAverage(after, "recall");
+
+  const hasTrainAcc = langCodes.some((code) => typeof train?.[code]?.accuracy === "number");
+  const hasTestAcc = langCodes.some((code) => typeof after[code]?.accuracy === "number");
+
+  const rawVersion = modelInfo?.model_version || "";
+  const repoId = rawVersion.split("@")[0];
+  const isHfRepo = /^[^/\s]+\/[^/\s]+$/.test(repoId);
+
+  return (
+    <section className="surface-card metrics-card" aria-label={t("modelPerfTitle")}>
+      <div className="metrics-head">
+        <div className="metrics-head-left">
+          <h2>{t("modelPerfTitle")}</h2>
+          <div className="metrics-meta">
+            {typeof metrics.trained_on === "number" && (
+              <span>
+                {t("trainedOnLabel")}: <strong>{metrics.trained_on}</strong>
+              </span>
+            )}
+            {totalTestN > 0 && (
+              <span>
+                {t("testSetLabel")}: <strong>{totalTestN}</strong>
+              </span>
+            )}
+            {typeof metrics.best_epoch === "number" && (
+              <span>
+                {t("bestEpochLabel")}:{" "}
+                <strong>
+                  {metrics.best_epoch}
+                  {typeof metrics.epochs === "number" ? ` / ${metrics.epochs}` : ""}
+                </strong>
+              </span>
+            )}
+          </div>
+        </div>
+        {rawVersion &&
+          (isHfRepo ? (
+            <a
+              href={`https://huggingface.co/${repoId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="metrics-model-link"
+              title={rawVersion}
+            >
+              <span>{repoId}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          ) : (
+            <span className="mono-badge">{rawVersion}</span>
+          ))}
+      </div>
+
+      <div className="metrics-kpis">
+        {overallTrainAcc !== null && (
+          <div className="metrics-kpi">
+            <span className="metrics-kpi-label">{t("trainAccuracy")}</span>
+            <strong className="metrics-kpi-value">{fmtPct(overallTrainAcc)}</strong>
+          </div>
+        )}
+        {overallTestAcc !== null && (
+          <div className="metrics-kpi">
+            <span className="metrics-kpi-label">{t("testAccuracy")}</span>
+            <strong className="metrics-kpi-value is-good">{fmtPct(overallTestAcc)}</strong>
+          </div>
+        )}
+        <div className="metrics-kpi">
+          <span className="metrics-kpi-label">{t("testF1")}</span>
+          <strong className="metrics-kpi-value is-good">{fmtPct(macroF1)}</strong>
+        </div>
+        <div className="metrics-kpi">
+          <span className="metrics-kpi-label">
+            {t("precisionLabel")} / {t("recallLabel")}
+          </span>
+          <strong className="metrics-kpi-value">
+            {fmtPct(macroPrecision)} / {fmtPct(macroRecall)}
+          </strong>
+        </div>
+      </div>
+
+      <div className="metrics-table-wrap">
+        <table className="metrics-table">
+          <thead>
+            <tr>
+              <th>{t("languageLabel")}</th>
+              <th>n</th>
+              {hasTrainAcc && <th>{t("trainAccuracy")}</th>}
+              {hasTestAcc && <th>{t("testAccuracy")}</th>}
+              <th>{t("testF1")}</th>
+              <th>{t("precisionLabel")}</th>
+              <th>{t("recallLabel")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {langCodes.map((code) => {
+              const entry = after[code] || {};
+              const trainEntry = train?.[code];
+              const beforeF1 = before?.[code]?.f1;
+              const f1Delta =
+                typeof entry.f1 === "number" && typeof beforeF1 === "number"
+                  ? entry.f1 - beforeF1
+                  : null;
+              const showDelta = f1Delta !== null && Math.abs(f1Delta) >= 0.005;
+              return (
+                <tr key={code}>
+                  <td>{languageLabel(code, uiLang)}</td>
+                  <td>{entry.n ?? "—"}</td>
+                  {hasTrainAcc && <td>{fmtPct(trainEntry?.accuracy)}</td>}
+                  {hasTestAcc && <td>{fmtPct(entry.accuracy)}</td>}
+                  <td>
+                    <span>{fmtPct(entry.f1)}</span>
+                    {showDelta && (
+                      <span
+                        className={`metrics-delta ${f1Delta < 0 ? "is-down" : ""}`}
+                        title={`${fmtPct(beforeF1)} → ${fmtPct(entry.f1)}`}
+                      >
+                        {f1Delta > 0 ? "+" : ""}
+                        {(f1Delta * 100).toFixed(1)}%
+                      </span>
+                    )}
+                  </td>
+                  <td>{fmtPct(entry.precision)}</td>
+                  <td>{fmtPct(entry.recall)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {!hasTestAcc && <p className="metrics-note">{t("accuracyRetrainNote")}</p>}
     </section>
   );
 }

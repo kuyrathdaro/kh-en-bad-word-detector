@@ -27,7 +27,7 @@ EMBEDDING_DONOR = "FacebookAI/xlm-roberta-base"
 
 
 def measure(rows: list[dict], scores: list[float], threshold: float = 0.5) -> dict:
-    """Precision, recall and F1 at the given threshold, for each language."""
+    """Accuracy, precision, recall and F1 at the given threshold, for each language."""
     result = {}
     for lang in sorted({r["lang"] for r in rows}):
         pairs = [
@@ -36,8 +36,10 @@ def measure(rows: list[dict], scores: list[float], threshold: float = 0.5) -> di
         p, r, f1, _ = precision_recall_fscore_support(
             *zip(*pairs), average="binary", zero_division=0
         )
+        accuracy = sum(y == pred for y, pred in pairs) / len(pairs)
         result[lang] = {
             "n": len(pairs),
+            "accuracy": round(float(accuracy), 3),
             "precision": round(float(p), 3),
             "recall": round(float(r), 3),
             "f1": round(float(f1), 3),
@@ -297,7 +299,9 @@ def finetune(
     else:
         restored_embeddings = 0
     best_epoch = fit(xlmr, train_rows, epochs, batch_size, lr, eval_rows=test_rows)
+    train_scores = [xlmr.score(r["text"]) for r in train_rows]
     after_scores = [xlmr.score(t) for t in texts]
+    metrics["xlmr_train"] = measure(train_rows, train_scores)
     metrics["xlmr_after"] = measure(test_rows, after_scores)
     metrics["thresholds"] = measure_thresholds(test_rows, after_scores)
 

@@ -6,6 +6,7 @@ import secrets
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
+import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, StringConstraints
 
@@ -155,3 +156,14 @@ def remove(name: Literal["words", "examples"], body: Remove, store: StoreDep) ->
 @router.get("/examples.csv")
 def download_examples(store: StoreDep) -> Response:
     return Response(store.to_csv("examples"), media_type="text/csv; charset=utf-8")
+
+
+@router.get("/model-metrics")
+async def model_metrics(request: Request) -> dict:
+    try:
+        reply = await request.app.state.model_client.get("/metrics", timeout=2)
+        if reply.is_success:
+            return reply.json()
+    except (httpx.HTTPError, ValueError):
+        pass
+    return {"model_version": None, "metrics": None}

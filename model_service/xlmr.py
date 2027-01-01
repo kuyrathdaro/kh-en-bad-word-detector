@@ -1,10 +1,12 @@
 """XLM-R toxicity models: loading and scoring, shared by serving and fine-tuning."""
 
+import json
 import os
 from pathlib import Path
 
 import torch
 import transformers.utils.import_utils as transformers_import_utils
+from huggingface_hub import hf_hub_download
 
 from model_service.normalize import clean
 
@@ -42,6 +44,21 @@ MAX_TOKENS = 256
 OVERLAP = 32
 
 
+def load_model_metrics(source: str, revision: str = "main") -> dict | None:
+    """Read optional metrics.json saved next to a fine-tuned model (local or Hub)."""
+    path = Path(source)
+    try:
+        if path.is_dir():
+            metrics_file = path / "metrics.json"
+            if not metrics_file.is_file():
+                return None
+            return json.loads(metrics_file.read_text(encoding="utf-8"))
+        downloaded = hf_hub_download(source, "metrics.json", revision=revision)
+        return json.loads(Path(downloaded).read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
 def toxic_logit(logits: torch.Tensor, config) -> torch.Tensor:
     """One number per text; its sigmoid is the toxicity score.
 
@@ -65,6 +82,7 @@ class XlmrModel:
         self.model.eval()
         path = Path(source)
         self.version = path.name if path.is_dir() else f"{source}@{revision}"
+        self.metrics = load_model_metrics(source, revision)
 
     def score(self, text: str) -> float:
         # Long messages are read in overlapping parts and the rudest part counts,
