@@ -1,16 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./api.js";
-import BrandLogo from "./components/BrandLogo.jsx";
 import ScoreMeter, { riskTier } from "./components/ScoreMeter.jsx";
 import { BATCH_SAMPLE_TEXT, SAMPLES } from "./i18n.js";
 
 const MAX_LENGTH = 2000;
 const MAX_HISTORY = 8;
 const MAX_BATCH_LINES = 15;
+const DEFAULT_MODEL_URL = "https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator";
 const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+const CAN_PASTE =
+  typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 
-export default function CheckPage({ t }) {
+function csvCell(value) {
+  const s = String(value ?? "");
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function modelHubUrl(version) {
+  if (!version) return DEFAULT_MODEL_URL;
+  const repo = version.split("@")[0].trim();
+  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return `https://huggingface.co/${repo}`;
+  }
+  return DEFAULT_MODEL_URL;
+}
+
+export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }) {
   const [mode, setMode] = useState("single");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,7 +42,15 @@ export default function CheckPage({ t }) {
   const [batchRows, setBatchRows] = useState([]);
   const [batchError, setBatchError] = useState("");
   const [batchFilter, setBatchFilter] = useState("all");
+  const [copiedSafe, setCopiedSafe] = useState(false);
   const batchRunRef = useRef(0);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!busy) {
@@ -65,6 +89,7 @@ export default function CheckPage({ t }) {
       const reply = await call("/web/check", { body: { text: candidate } });
       const data = await reply.json();
       setResult(data);
+      if (data.model_version && onModelVersion) onModelVersion(data.model_version);
       setHistory((prev) => {
         const cleaned = prev.filter((item) => item.text !== candidate);
         return [{ text: candidate, result: data, id: Date.now() }, ...cleaned].slice(0, MAX_HISTORY);
@@ -98,6 +123,7 @@ export default function CheckPage({ t }) {
         const reply = await call("/web/check", { body: { text: line } });
         const data = await reply.json();
         if (batchRunRef.current !== runId) return;
+        if (data.model_version && onModelVersion) onModelVersion(data.model_version);
         setBatchRows((prev) => [
           ...prev,
           { id: `${runId}-${i}`, index: i + 1, text: line, result: data },
@@ -166,7 +192,64 @@ export default function CheckPage({ t }) {
     setBatchRows([]);
     setBatchError("");
     setBatchFilter("all");
+    setCopiedSafe(false);
     setBatchProgress({ done: 0, total: 0 });
+  }
+
+  async function pasteFromClipboard(target) {
+    if (!CAN_PASTE) return;
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (!clip) return;
+      if (target === "single") {
+        setText(clip.slice(0, MAX_LENGTH));
+        setResult(null);
+        setError("");
+      } else {
+        setBatchText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${clip}` : clip));
+        setBatchError("");
+      }
+    } catch {
+      if (target === "single") setError(t("clipboardDenied"));
+      else setBatchError(t("clipboardDenied"));
+    }
+  }
+
+  async function copySafeWishes() {
+    const safeLines = batchRows.filter((row) => !row.result.flagged).map((row) => row.text);
+    if (!safeLines.length) return;
+    try {
+      await navigator.clipboard.writeText(safeLines.join("\n"));
+      setCopiedSafe(true);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedSafe(false), 2000);
+    } catch {
+      setBatchError(t("clipboardDenied"));
+    }
+  }
+
+  function downloadBatchCsv() {
+    if (!batchRows.length) return;
+    const header = "wish,verdict,score_percent,layer,model_version";
+    const lines = batchRows.map((row) => {
+      const rowTier = riskTier(row.result.score, row.result.flagged);
+      const verdict = rowTier === "rude" ? "rude" : rowTier === "borderline" ? "borderline" : "safe";
+      const pct = Math.round(row.result.score * 100);
+      return [
+        csvCell(row.text),
+        verdict,
+        pct,
+        csvCell(row.result.reason),
+        csvCell(row.result.model_version ?? ""),
+      ].join(",");
+    });
+    const csv = `\ufeff${header}\n${lines.join("\n")}\n`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "wish_check_results.csv";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   const nearLimit = text.length > 1800;
@@ -187,8 +270,7 @@ export default function CheckPage({ t }) {
     (row) => !row.result.flagged && riskTier(row.result.score, row.result.flagged) === "borderline"
   ).length;
   const rudeCount = batchRows.filter((row) => row.result.flagged).length;
-  const batchModelVersion =
-    batchRows.find((row) => row.result.model_version)?.result.model_version ?? null;
+  const totalSafeCount = safeCount + borderlineCount;
   const filteredBatchRows = batchRows.filter((row) => {
     if (batchFilter === "rude") return row.result.flagged;
     if (batchFilter === "safe") return !row.result.flagged;
@@ -228,55 +310,55 @@ export default function CheckPage({ t }) {
       </div>
 
       {mode === "single" ? (
-        <>
-          <div className="checker-grid">
-            <section className="surface-card checker-composer" aria-label={t("wishMessage")}>
-              <form className="form-stack" onSubmit={submit}>
-                <div className="field">
-                  <div className="field-header">
-                    <label className="field-label" htmlFor="text">
-                      {t("wishMessage")}
-                    </label>
-                    <span className={`char-counter${nearLimit ? " is-near-limit" : ""}`}>
-                      {text.length.toLocaleString()} / {MAX_LENGTH.toLocaleString()}
-                    </span>
-                  </div>
-                  <textarea
-                    id="text"
-                    className="textarea textarea-check"
-                    rows={5}
-                    maxLength={MAX_LENGTH}
-                    required
-                    placeholder={t("wishPlaceholder")}
-                    value={text}
-                    onChange={(event) => {
-                      setText(event.target.value);
-                      setResult(null);
-                      setError("");
-                    }}
-                    onKeyDown={handleKeyDown}
-                  />
+        <div className="single-stack">
+          <section className="surface-card checker-composer" aria-label={t("wishMessage")}>
+            <form className="form-stack" onSubmit={submit}>
+              <div className="field">
+                <div className="field-header">
+                  <label className="field-label" htmlFor="text">
+                    {t("wishMessage")}
+                  </label>
+                  <span className={`char-counter${nearLimit ? " is-near-limit" : ""}`}>
+                    {text.length.toLocaleString()} / {MAX_LENGTH.toLocaleString()}
+                  </span>
                 </div>
+                <textarea
+                  id="text"
+                  className="textarea textarea-check"
+                  rows={5}
+                  maxLength={MAX_LENGTH}
+                  required
+                  placeholder={t("wishPlaceholder")}
+                  value={text}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setResult(null);
+                    setError("");
+                  }}
+                  onKeyDown={handleKeyDown}
+                />
+              </div>
 
-                <div className="samples-row" aria-label={t("tryExample")}>
-                  <span className="samples-label">{t("tryExample")}</span>
-                  {SAMPLES.map((sample) => (
-                    <button
-                      key={sample.id}
-                      id={sample.id}
-                      type="button"
-                      className={`sample-chip${text === sample.text ? " is-active" : ""}`}
-                      disabled={busy}
-                      onClick={() => clickSample(sample.text)}
-                    >
-                      {t(sample.labelKey)}
-                    </button>
-                  ))}
-                </div>
+              <div className="samples-row" aria-label={t("tryExample")}>
+                <span className="samples-label">{t("tryExample")}</span>
+                {SAMPLES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    id={sample.id}
+                    type="button"
+                    className={`sample-chip${text === sample.text ? " is-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => clickSample(sample.text)}
+                  >
+                    {t(sample.labelKey)}
+                  </button>
+                ))}
+              </div>
 
-                {slow && <p className="cold-start-hint">{t("wakingUp")}</p>}
+              {slow && <p className="cold-start-hint">{t("wakingUp")}</p>}
 
-                <div className="action-bar">
+              <div className="action-bar">
+                <div className="action-bar-left">
                   <button
                     id="check-clear"
                     type="button"
@@ -290,27 +372,40 @@ export default function CheckPage({ t }) {
                   >
                     {t("clear")}
                   </button>
-                  <div className="action-bar-right">
-                    <span className="shortcut-hint">
-                      <kbd className="kbd">{IS_MAC ? "⌘" : "Ctrl"}</kbd> +{" "}
-                      <kbd className="kbd">Enter</kbd>
-                    </span>
+                  {CAN_PASTE && (
                     <button
-                      id="check-submit"
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={busy || !text.trim()}
+                      id="check-paste"
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy}
+                      onClick={() => pasteFromClipboard("single")}
                     >
-                      {busy && <span className="spinner" aria-hidden="true" />}
-                      {busy ? t("checking") : t("checkWish")}
+                      {t("paste")}
                     </button>
-                  </div>
+                  )}
                 </div>
-              </form>
-            </section>
+                <div className="action-bar-right">
+                  <span className="shortcut-hint">
+                    <kbd className="kbd">{IS_MAC ? "⌘" : "Ctrl"}</kbd> +{" "}
+                    <kbd className="kbd">Enter</kbd>
+                  </span>
+                  <button
+                    id="check-submit"
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={busy || !text.trim()}
+                  >
+                    {busy && <span className="spinner" aria-hidden="true" />}
+                    {busy ? t("checking") : t("checkWish")}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
 
+          {(busy || result || error) && (
             <section
-              className={`surface-card decision-card${result ? ` is-${tier}` : ""}`}
+              className={`surface-card decision-card decision-reveal${result ? ` is-${tier}` : ""}`}
               aria-label={t("decisionTitle")}
               aria-live="polite"
             >
@@ -339,33 +434,20 @@ export default function CheckPage({ t }) {
                 </div>
               )}
 
-              {!error && !result && (
-                <div className="decision-empty">
-                  <div className="decision-empty-head">
-                    <div className="decision-empty-icon" aria-hidden="true">
-                      <BrandLogo size={40} />
+              {!error && busy && !result && (
+                <div className="decision-skeleton" aria-label={t("checkingSkeleton")}>
+                  <div className="skeleton-top">
+                    <div className="skeleton-circle" />
+                    <div className="skeleton-lines">
+                      <div className="skeleton-bar w-40" />
+                      <div className="skeleton-bar w-70" />
                     </div>
-                    <div>
-                      <strong>{t("emptyHeadline")}</strong>
-                      <p>{t("emptySub")}</p>
-                    </div>
+                    <div className="skeleton-bar skeleton-score" />
                   </div>
-
-                  <div className="layer-list">
-                    <div className="layer-row">
-                      <span className="layer-badge">1</span>
-                      <div className="layer-copy">
-                        <span className="layer-name">{t("layerWordList")}</span>
-                        <span className="layer-value">{t("layerWordListIdle")}</span>
-                      </div>
-                    </div>
-                    <div className="layer-row">
-                      <span className="layer-badge">2</span>
-                      <div className="layer-copy">
-                        <span className="layer-name">{t("layerAiModel")}</span>
-                        <span className="layer-value">{t("layerAiModelIdle")}</span>
-                      </div>
-                    </div>
+                  <div className="skeleton-bar skeleton-meter" />
+                  <div className="skeleton-rows">
+                    <div className="skeleton-bar skeleton-row" />
+                    <div className="skeleton-bar skeleton-row" />
                   </div>
                 </div>
               )}
@@ -473,18 +555,13 @@ export default function CheckPage({ t }) {
                             ? t("layerAiModelSkipped")
                             : `${t("aiModelEvaluated")} (${percent}%)`}
                         </span>
-                        {result.model_version && (
-                          <span className="mono-badge layer-model-badge">
-                            {result.model_version}
-                          </span>
-                        )}
                       </div>
                     </div>
                   </div>
                 </div>
               )}
             </section>
-          </div>
+          )}
 
           {history.length > 0 && (
             <section className="surface-card history-card" aria-label={t("recentChecks")}>
@@ -524,7 +601,7 @@ export default function CheckPage({ t }) {
               </ul>
             </section>
           )}
-        </>
+        </div>
       ) : (
         <div className="batch-stack">
           <section className="surface-card checker-composer" aria-label={t("batchInputLabel")}>
@@ -576,15 +653,28 @@ export default function CheckPage({ t }) {
               {batchSlow && <p className="cold-start-hint">{t("wakingUp")}</p>}
 
               <div className="action-bar">
-                <button
-                  id="batch-clear"
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={!batchText && batchRows.length === 0 && !batchError}
-                  onClick={clearBatch}
-                >
-                  {t("clear")}
-                </button>
+                <div className="action-bar-left">
+                  <button
+                    id="batch-clear"
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={!batchText && batchRows.length === 0 && !batchError}
+                    onClick={clearBatch}
+                  >
+                    {t("clear")}
+                  </button>
+                  {CAN_PASTE && (
+                    <button
+                      id="batch-paste"
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={batchBusy}
+                      onClick={() => pasteFromClipboard("batch")}
+                    >
+                      {t("paste")}
+                    </button>
+                  )}
+                </div>
                 <div className="action-bar-right">
                   <span className="shortcut-hint">
                     <kbd className="kbd">{IS_MAC ? "⌘" : "Ctrl"}</kbd> +{" "}
@@ -611,6 +701,23 @@ export default function CheckPage({ t }) {
             aria-label={t("batchResultsTitle")}
             aria-live="polite"
           >
+            {batchBusy && batchProgress.total > 0 && (
+              <div
+                className="batch-progress-track"
+                role="progressbar"
+                aria-valuenow={batchProgress.done}
+                aria-valuemin={0}
+                aria-valuemax={batchProgress.total}
+              >
+                <div
+                  className="batch-progress-fill"
+                  style={{
+                    width: `${Math.max(8, (batchProgress.done / batchProgress.total) * 100)}%`,
+                  }}
+                />
+              </div>
+            )}
+
             <div className="batch-summary-bar">
               <div className="batch-summary-left">
                 <h2>{t("batchResultsTitle")}</h2>
@@ -632,27 +739,50 @@ export default function CheckPage({ t }) {
                     </span>
                   </div>
                 )}
-                {batchModelVersion && <span className="mono-badge">{batchModelVersion}</span>}
               </div>
 
               {batchRows.length > 0 && (
-                <div className="script-pills" role="group" aria-label={t("batchResultsTitle")}>
-                  {[
-                    { value: "all", label: t("batchFilterAll") },
-                    { value: "rude", label: t("batchFilterFlagged") },
-                    { value: "safe", label: t("batchFilterSafe") },
-                  ].map((pill) => (
-                    <button
-                      key={pill.value}
-                      id={`batch-filter-${pill.value}`}
-                      type="button"
-                      className={`pill-btn${batchFilter === pill.value ? " is-active" : ""}`}
-                      aria-pressed={batchFilter === pill.value}
-                      onClick={() => setBatchFilter(pill.value)}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
+                <div className="batch-controls">
+                  {!batchBusy && (
+                    <div className="batch-export-actions">
+                      {totalSafeCount > 0 && (
+                        <button
+                          id="batch-copy-safe"
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={copySafeWishes}
+                        >
+                          {copiedSafe ? t("copiedSafe") : t("copySafeWishes")}
+                        </button>
+                      )}
+                      <button
+                        id="batch-download-csv"
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={downloadBatchCsv}
+                      >
+                        {t("downloadBatchCsv")}
+                      </button>
+                    </div>
+                  )}
+                  <div className="script-pills" role="group" aria-label={t("batchResultsTitle")}>
+                    {[
+                      { value: "all", label: t("batchFilterAll") },
+                      { value: "rude", label: t("batchFilterFlagged") },
+                      { value: "safe", label: t("batchFilterSafe") },
+                    ].map((pill) => (
+                      <button
+                        key={pill.value}
+                        id={`batch-filter-${pill.value}`}
+                        type="button"
+                        className={`pill-btn${batchFilter === pill.value ? " is-active" : ""}`}
+                        aria-pressed={batchFilter === pill.value}
+                        onClick={() => setBatchFilter(pill.value)}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -724,6 +854,44 @@ export default function CheckPage({ t }) {
       )}
 
       <aside className="notice-strip" aria-label={t("accuracyNoticeTitle")}>
+        <div className="notice-item notice-item-full">
+          <div className="notice-icon" aria-hidden="true">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+              <rect x="9" y="9" width="6" height="6" />
+              <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+            </svg>
+          </div>
+          <div className="notice-copy">
+            <strong>{t("modelNoticeTitle")}</strong>
+            <p>{t("modelNoticeBody")}</p>
+            <div className="notice-link-row">
+              <a
+                href={modelHubUrl(modelVersion)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`model-live-pill is-${apiStatus || "online"}`}
+                title={t("viewModelOnHf")}
+              >
+                <span className="model-live-dot" aria-hidden="true" />
+                <span className="model-live-name">
+                  {modelVersion || "kuyrathdaro/xlmr-kh-en-wish-moderator"}
+                </span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
         <div className="notice-item">
           <div className="notice-icon" aria-hidden="true">
             <svg

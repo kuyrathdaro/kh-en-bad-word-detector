@@ -48,8 +48,9 @@ class PredictResponse(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
-    return {"status": "ok"}
+def health(request: Request) -> dict:
+    model = getattr(request.app.state, "model", None)
+    return {"status": "ok", "model_version": getattr(model, "version", None)}
 
 
 @app.post("/predict")

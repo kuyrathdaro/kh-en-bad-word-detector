@@ -30,19 +30,40 @@ function readInitialTheme() {
   return "light";
 }
 
+function isAdminRoute() {
+  return window.location.hash === "#admin" || /^\/admin\/?$/.test(window.location.pathname);
+}
+
 function App() {
-  const [hash, setHash] = useState(window.location.hash);
+  const [admin, setAdmin] = useState(isAdminRoute);
   const [lang, setLang] = useState(readInitialLang);
   const [theme, setTheme] = useState(readInitialTheme);
   const [apiStatus, setApiStatus] = useState("checking");
+  const [modelVersion, setModelVersion] = useState(null);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
 
   useEffect(() => {
-    const update = () => setHash(window.location.hash);
+    const update = () => setAdmin(isAdminRoute());
     window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
+    window.addEventListener("popstate", update);
+    return () => {
+      window.removeEventListener("hashchange", update);
+      window.removeEventListener("popstate", update);
+    };
   }, []);
+
+  function goToChecker(event) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    if (window.location.pathname !== "/" || window.location.hash) {
+      window.history.pushState({}, "", "/");
+    }
+    setAdmin(false);
+    window.scrollTo(0, 0);
+  }
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -64,13 +85,15 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    checkHealth(controller.signal).then((ok) => {
-      if (!controller.signal.aborted) setApiStatus(ok ? "online" : "offline");
+    checkHealth(controller.signal).then(({ ok, modelVersion: version }) => {
+      if (!controller.signal.aborted) {
+        setApiStatus(ok ? "online" : "offline");
+        if (version) setModelVersion(version);
+      }
     });
     return () => controller.abort();
   }, []);
 
-  const admin = hash === "#admin";
   const statusLabel =
     apiStatus === "online"
       ? t("apiOnline")
@@ -82,7 +105,7 @@ function App() {
     <>
       <header className="site-header">
         <div className={`site-header-inner${admin ? " is-admin" : ""}`}>
-          <a href="#" className="brand" id="brand-link">
+          <a href="/" className="brand" id="brand-link" onClick={goToChecker}>
             <span className="brand-mark" aria-hidden="true">
               <BrandLogo size={32} />
             </span>
@@ -168,7 +191,7 @@ function App() {
             </button>
 
             {admin && (
-              <a id="nav-check" href="#" className="btn btn-secondary btn-sm">
+              <a id="nav-check" href="/" className="btn btn-secondary btn-sm" onClick={goToChecker}>
                 <span aria-hidden="true">←</span> {t("backToChecker")}
               </a>
             )}
@@ -177,13 +200,42 @@ function App() {
       </header>
 
       <main className={`page-shell ${admin ? "is-admin" : "is-checker"}`}>
-        {admin ? <AdminPage lang={lang} t={t} /> : <CheckPage lang={lang} t={t} />}
+        {admin ? (
+          <AdminPage lang={lang} t={t} />
+        ) : (
+          <CheckPage
+            lang={lang}
+            t={t}
+            apiStatus={apiStatus}
+            modelVersion={modelVersion}
+            onModelVersion={setModelVersion}
+          />
+        )}
       </main>
 
       <footer className="site-footer">
-        <span>{t("footerLeft")}</span>
-        <span aria-hidden="true" className="footer-sep">·</span>
-        <span>{t("footerRight")}</span>
+        <div className={`site-footer-inner${admin ? " is-admin" : ""}`}>
+          <span className="footer-credit">
+            © {new Date().getFullYear()} {t("brand")} · Rathdaro Kuy
+          </span>
+          <nav className="footer-links" aria-label="Project links">
+            <a
+              href="https://github.com/kuyrathdaro/kh-en-wish-moderator"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+            <span aria-hidden="true" className="footer-sep">·</span>
+            <a
+              href="https://huggingface.co/spaces/kuyrathdaro/kh-en-wish-moderator"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("footerSpace")}
+            </a>
+          </nav>
+        </div>
       </footer>
     </>
   );

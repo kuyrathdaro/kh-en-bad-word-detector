@@ -28,8 +28,10 @@ export async function call(path, { body, password, signal } = {}) {
 export async function checkHealth(signal) {
   try {
     const response = await fetch(API_URL + "/health", { method: "GET", signal });
-    return response.ok;
+    if (!response.ok) return { ok: false, modelVersion: null };
+    const data = await response.json().catch(() => ({}));
+    return { ok: true, modelVersion: data.model_version ?? null };
   } catch {
-    return false;
+    return { ok: false, modelVersion: null };
   }
 }

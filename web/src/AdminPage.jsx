@@ -1,11 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./api.js";
 import ScoreMeter, { riskTier } from "./components/ScoreMeter.jsx";
-import { LANGUAGES, guessLang, hasKhmer, languageLabel } from "./i18n.js";
+import {
+  COLAB_NOTEBOOK_URL,
+  LANGUAGES,
+  QA_TEST_WISHES,
+  guessLang,
+  hasKhmer,
+  languageLabel,
+} from "./i18n.js";
 
 const EXAMPLES_PAGE_SIZE = 50;
 const WORDS_PAGE_SIZE = 120;
 const MAX_LIVE_TEST_LINES = 15;
+const IS_MAC =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "");
+
+function csvCell(value) {
+  const s = String(value ?? "");
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
 
 const SAMPLE_CSV = [
   "text,lang,label",
@@ -51,6 +65,7 @@ export default function AdminPage({ lang, t }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("words");
+  const [retrainPending, setRetrainPending] = useState(0);
   const [toasts, setToasts] = useState([]);
   const toastTimers = useRef([]);
 
@@ -75,6 +90,9 @@ export default function AdminPage({ lang, t }) {
     try {
       const latest = await (await call(`/admin/api/${path}`, { body, password })).json();
       setData(latest);
+      if (path === "examples" || path.startsWith("examples/")) {
+        setRetrainPending((count) => count + 1);
+      }
       return latest;
     } catch (problem) {
       if (!silentError) setError(problem.message);
@@ -109,6 +127,7 @@ export default function AdminPage({ lang, t }) {
     setShowPassword(false);
     setError("");
     setActiveTab("words");
+    setRetrainPending(0);
     setToasts([]);
   }
 
@@ -263,6 +282,23 @@ export default function AdminPage({ lang, t }) {
       )}
 
       {problem}
+
+      {retrainPending > 0 && (
+        <div className="banner banner-info retrain-banner" role="status">
+          <div className="retrain-banner-copy">
+            <strong>{t("retrainReminderTitle")}</strong>
+            <span>{t("retrainReminderBody")}</span>
+          </div>
+          <a
+            href={COLAB_NOTEBOOK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary btn-sm"
+          >
+            {t("openColabRetrain")} ↗
+          </a>
+        </div>
+      )}
 
       <OverviewCard words={data.words} examples={data.examples} uiLang={lang} t={t} />
 
@@ -451,6 +487,34 @@ function OverviewCard({ words, examples, uiLang, t }) {
             );
           })}
         </div>
+        <div className="health-strip">
+          {(() => {
+            const tips = [];
+            if (words.length === 0) {
+              tips.push(t("healthNoWords"));
+            }
+            for (const code of ["km", "km-latn", "en"]) {
+              const entry = stats.byLang[code] ?? { fine: 0, rude: 0 };
+              const total = entry.fine + entry.rude;
+              const name = languageLabel(code, uiLang);
+              if (total < 30) {
+                tips.push(`${name}: ${t("healthLowData")} (${entry.fine}/${entry.rude})`);
+              } else if (entry.fine === 0 || entry.rude / entry.fine >= 2) {
+                tips.push(`${name}: ${t("healthNeedMoreFine")} (${entry.fine}/${entry.rude})`);
+              } else if (entry.rude === 0 || entry.fine / entry.rude >= 2) {
+                tips.push(`${name}: ${t("healthNeedMoreRude")} (${entry.fine}/${entry.rude})`);
+              }
+            }
+            if (tips.length === 0) {
+              return <span className="health-pill is-ok">{t("healthBalanced")}</span>;
+            }
+            return tips.map((tip) => (
+              <span key={tip} className="health-pill is-warn">
+                {tip}
+              </span>
+            ));
+          })()}
+        </div>
       </div>
     </section>
   );
@@ -512,6 +576,13 @@ function WordsPanel({ words, send, busy, notify, uiLang, t }) {
   const shown = filteredWords.slice(0, visibleCount);
   const remaining = filteredWords.length - shown.length;
 
+  function downloadWordsCsv() {
+    if (!words.length) return;
+    const csv = `\ufeffword\n${words.map((item) => csvCell(item)).join("\n")}\n`;
+    triggerDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), "words.csv");
+    notify(t("toastWordsCsvDownloaded"));
+  }
+
   async function handleRemove(item) {
     setRemovingWord(item);
     const latest = await send("words/remove", { value: item });
@@ -532,6 +603,33 @@ function WordsPanel({ words, send, busy, notify, uiLang, t }) {
           </div>
           <p>{t("wordsDesc")}</p>
         </div>
+        {words.length > 0 && (
+          <div className="section-head-actions">
+            <button
+              id="download-words-csv"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={downloadWordsCsv}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              {t("downloadWordsCsv")}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="add-panel">
@@ -850,31 +948,42 @@ function ExamplesPanel({ examples, send, busy, download, notify, uiLang, t }) {
           </div>
           <p>{t("examplesDesc")}</p>
         </div>
-        {examples.length > 0 && (
-          <button
-            id="download-examples-csv"
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={download}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+        <div className="section-head-actions">
+          {examples.length > 0 && (
+            <button
+              id="download-examples-csv"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={download}
             >
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            {t("downloadCsv")}
-          </button>
-        )}
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              {t("downloadCsv")}
+            </button>
+          )}
+          <a
+            id="open-colab-retrain"
+            href={COLAB_NOTEBOOK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary btn-sm"
+          >
+            {t("openColabRetrain")} ↗
+          </a>
+        </div>
       </div>
 
       <div className="add-panel">
@@ -1312,17 +1421,23 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
   );
   const linesToTest = allLines.slice(0, MAX_LIVE_TEST_LINES);
 
-  async function runLiveTest(event) {
-    event.preventDefault();
-    if (linesToTest.length === 0 || testing) return;
+  async function runLiveTest(event, overrideText) {
+    if (event) event.preventDefault();
+    const source = typeof overrideText === "string" ? overrideText : input;
+    const targets = source
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, MAX_LIVE_TEST_LINES);
+    if (targets.length === 0 || testing) return;
     setTesting(true);
     setError("");
     setResults([]);
-    setProgress({ done: 0, total: linesToTest.length });
+    setProgress({ done: 0, total: targets.length });
     const collected = [];
     try {
-      for (let i = 0; i < linesToTest.length; i += 1) {
-        const line = linesToTest[i];
+      for (let i = 0; i < targets.length; i += 1) {
+        const line = targets[i];
         const reply = await call("/web/check", { body: { text: line } });
         const payload = await reply.json();
         collected.push({
@@ -1332,12 +1447,13 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
           lang: guessLang(line),
           savedLabel: null, // null | "fine" | "rude" | "exists"
           saving: false,
+          rechecking: false,
           wordOpen: false,
           wordInput: "",
           wordSaving: false,
           wordSaved: "",
         });
-        setProgress({ done: i + 1, total: linesToTest.length });
+        setProgress({ done: i + 1, total: targets.length });
         setResults([...collected]);
       }
     } catch (problem) {
@@ -1349,6 +1465,18 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
 
   function patchRow(id, update) {
     setResults((prev) => prev.map((row) => (row.id === id ? { ...row, ...update } : row)));
+  }
+
+  async function recheckRow(row) {
+    patchRow(row.id, { rechecking: true });
+    try {
+      const reply = await call("/web/check", { body: { text: row.text } });
+      const payload = await reply.json();
+      patchRow(row.id, { payload, rechecking: false });
+    } catch (problem) {
+      patchRow(row.id, { rechecking: false });
+      setError(problem.message);
+    }
   }
 
   async function saveExample(row, numericLabel) {
@@ -1378,15 +1506,24 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
       await send("words", { word: candidate }, { silentError: true });
       patchRow(row.id, { wordSaving: false, wordSaved: candidate, wordInput: "", wordOpen: false });
       notify(`${t("blockedToast")}: ${candidate}`);
+      await recheckRow(row);
     } catch (problem) {
       const exists = /already in the list/i.test(problem.message);
       patchRow(row.id, { wordSaving: false });
       if (exists) {
         patchRow(row.id, { wordSaved: candidate, wordOpen: false });
         notify(t("alreadySaved"), "info");
+        await recheckRow(row);
       } else {
         setError(problem.message);
       }
+    }
+  }
+
+  function handleLiveKeyDown(event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && linesToTest.length > 0 && !testing) {
+      event.preventDefault();
+      runLiveTest();
     }
   }
 
@@ -1428,11 +1565,28 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
             placeholder={t("liveTestPlaceholder")}
             value={input}
             onChange={(event) => setInput(event.target.value)}
+            onKeyDown={handleLiveKeyDown}
           />
           {allLines.length > MAX_LIVE_TEST_LINES && (
             <span className="field-hint">{t("maxLinesNotice")}</span>
           )}
         </div>
+
+        <div className="samples-row">
+          <button
+            id="live-test-load-qa"
+            type="button"
+            className="sample-chip"
+            disabled={testing}
+            onClick={() => {
+              setInput(QA_TEST_WISHES);
+              runLiveTest(null, QA_TEST_WISHES);
+            }}
+          >
+            {t("loadQaWishes")}
+          </button>
+        </div>
+
         <div className="action-bar">
           <button
             id="live-test-clear"
@@ -1447,17 +1601,22 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
           >
             {t("clear")}
           </button>
-          <button
-            id="live-test-submit"
-            type="submit"
-            className="btn btn-primary"
-            disabled={testing || linesToTest.length === 0}
-          >
-            {testing && <span className="spinner" aria-hidden="true" />}
-            {testing
-              ? `${t("testingProgress")} ${progress.done} / ${progress.total}…`
-              : t("runTest")}
-          </button>
+          <div className="action-bar-right">
+            <span className="shortcut-hint">
+              <kbd className="kbd">{IS_MAC ? "⌘" : "Ctrl"}</kbd> + <kbd className="kbd">Enter</kbd>
+            </span>
+            <button
+              id="live-test-submit"
+              type="submit"
+              className="btn btn-primary"
+              disabled={testing || linesToTest.length === 0}
+            >
+              {testing && <span className="spinner" aria-hidden="true" />}
+              {testing
+                ? `${t("testingProgress")} ${progress.done} / ${progress.total}…`
+                : t("runTest")}
+            </button>
+          </div>
         </div>
       </form>
 
@@ -1566,6 +1725,15 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
                     onClick={() => patchRow(row.id, { wordOpen: !row.wordOpen })}
                   >
                     {t("addBadWordBtn")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={row.rechecking || testing}
+                    onClick={() => recheckRow(row)}
+                  >
+                    {row.rechecking ? t("rechecking") : t("recheck")}
                   </button>
                 </div>
 

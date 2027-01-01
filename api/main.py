@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
@@ -98,8 +99,15 @@ class CheckResponse(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
-    return {"status": "ok"}
+async def health(request: Request) -> dict:
+    model_version = None
+    try:
+        reply = await request.app.state.model_client.get("/health", timeout=2)
+        if reply.is_success:
+            model_version = reply.json().get("model_version")
+    except httpx.HTTPError:
+        pass
+    return {"status": "ok", "model_version": model_version}
 
 
 @app.post("/web/check", dependencies=[Depends(limit_page)], include_in_schema=False)
@@ -128,4 +136,10 @@ app.include_router(admin.router)
 
 # Last, so the routes above win over files. Missing until the page is built.
 if WEB_DIR.is_dir():
+
+    @app.get("/admin", include_in_schema=False)
+    @app.get("/admin/", include_in_schema=False)
+    def admin_page() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html")
+
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

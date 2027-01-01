@@ -8,9 +8,17 @@ export function hasKhmer(text) {
   return /[\u1780-\u17FF]/.test(text);
 }
 
+const KHMER_LATIN_RE =
+  /\b(choun|chounpor|svami|pheriya|thmey|pheab|laor|orkun|arkun|soursdey|sousdey|chkae|chke|chkaey|lngong|lgnong|chkuot|chkout|khnhom|knhom|nhom|knyom|saat|srolanh|sralanh|chnganh|chhnganh|somtos|somtoh|kbal|mukh|doch|msiet|kmean|sdey|sabay|sabbay|phteah|tngai|thngai|kruosa|ah\s+[a-z]+|bong\s+oun|sok\s+pheab|choun\s+por)\b/i;
+
 export function guessLang(text) {
-  return hasKhmer(text) ? "km" : "en";
+  if (hasKhmer(text)) return "km";
+  if (KHMER_LATIN_RE.test(text)) return "km-latn";
+  return "en";
 }
+
+export const COLAB_NOTEBOOK_URL =
+  "https://colab.research.google.com/github/kuyrathdaro/kh-en-wish-moderator/blob/main/notebooks/finetune_xlmr.ipynb";
 
 export const SAMPLES = [
   {
@@ -43,6 +51,20 @@ export const BATCH_SAMPLE_TEXT = [
   "អាឆ្កែ",
 ].join("\n");
 
+export const QA_TEST_WISHES = [
+  "សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល",
+  "សូមអបអរសាទរ",
+  "សូម",
+  "ឆ្កែរបស់ខ្ញុំគួរឱ្យស្រឡាញ់ណាស់",
+  "អាឆ្កែ",
+  "អាល្ងង់ណាស់",
+  "choun por kou svami pheriya thmey mean sok pheab laor",
+  "chkae khnhom saat nas",
+  "ah chkae",
+  "Wishing you and your cute dog a happy life!",
+  "You are such a dog, get lost",
+].join("\n");
+
 export const TRANSLATIONS = {
   en: {
     brand: "Khmer/English Wish Moderator",
@@ -54,6 +76,8 @@ export const TRANSLATIONS = {
     switchToLight: "Switch to light theme",
     footerLeft: "Moderates Khmer, English, and Romanized Khmer wishes",
     footerRight: "Messages are not stored or logged",
+    footerSpace: "Hugging Face Space",
+    footerModel: "AI Model",
 
     // CheckPage
     checkTitle: "Check a wish",
@@ -238,6 +262,30 @@ export const TRANSLATIONS = {
     batchFilterSafe: "Safe",
     batchNoFilterMatch: "No wishes match this filter.",
     batchCheckedCount: "checked",
+    paste: "Paste",
+    clipboardDenied: "Clipboard access was blocked — paste directly into the box.",
+    copySafeWishes: "Copy safe wishes",
+    copiedSafe: "Copied ✓",
+    downloadBatchCsv: "Download CSV",
+    checkingSkeleton: "Evaluating wish…",
+    openColabRetrain: "Open Colab to retrain",
+    retrainReminderTitle: "Training data updated",
+    retrainReminderBody:
+      "Run the Colab notebook and restart your Hugging Face Space once so the AI learns these changes.",
+    downloadWordsCsv: "Download words.csv",
+    toastWordsCsvDownloaded: "Downloaded words.csv",
+    loadQaWishes: "Load QA test wishes (11)",
+    recheck: "Re-check",
+    rechecking: "Checking…",
+    healthBalanced: "Dataset balance looks healthy",
+    healthNoWords: "No bad words yet — add obvious slurs for instant blocking",
+    healthNeedMoreFine: "needs more Fine examples",
+    healthNeedMoreRude: "needs more Rude examples",
+    healthLowData: "has few examples",
+    modelNoticeTitle: "About the AI model",
+    modelNoticeBody:
+      "First checks a blocked word list for instant results, then uses a custom Khmer/English AI model (XLM-RoBERTa) to understand sentence tone and context.",
+    viewModelOnHf: "View model on Hugging Face",
   },
   km: {
     brand: "កម្មវិធីពិនិត្យពាក្យជូនពរ",
@@ -249,6 +297,8 @@ export const TRANSLATIONS = {
     switchToLight: "ប្តូរទៅផ្ទៃភ្លឺ",
     footerLeft: "ពិនិត្យសារជូនពរជាភាសាខ្មែរ អង់គ្លេស និងខ្មែរឡាតាំង",
     footerRight: "សារមិនត្រូវបានរក្សាទុក ឬកត់ត្រាទុកទេ",
+    footerSpace: "Hugging Face Space",
+    footerModel: "ម៉ូដែល AI",
 
     // CheckPage
     checkTitle: "ពិនិត្យពាក្យជូនពរ",
@@ -276,8 +326,8 @@ export const TRANSLATIONS = {
     layerAiModel: "ម៉ូដែល AI",
     layerAiModelIdle: "វិភាគអត្ថន័យសារជាភាសាខ្មែរ អង់គ្លេស និងខ្មែរឡាតាំង",
     layerAiModelSkipped: "មិនចាំបាច់វិភាគ (ជាប់បញ្ជីពាក្យហាមឃាត់រួចហើយ)",
-    verdictFine: "សុភាព",
-    verdictFineSub: "សារសុភាព អាចបង្ហោះបាន",
+    verdictFine: "សមរម្យ",
+    verdictFineSub: "សារសមរម្យ អាចបង្ហោះបាន",
     verdictBorderline: "ជិតកម្រិតហាមឃាត់",
     verdictBorderlineSub: "ត្រូវបានអនុញ្ញាត ប៉ុន្តែពិន្ទុជិតដល់កម្រិត 50%",
     verdictRude: "មិនសមរម្យ",
@@ -318,8 +368,8 @@ export const TRANSLATIONS = {
     overviewBalance: "ចំនួនទិន្នន័យតាមភាសា",
     khmerScript: "ខ្មែរ",
     latinScript: "ឡាតាំង",
-    fine: "សុភាព",
-    rude: "ឈ្លើយ",
+    fine: "សមរម្យ",
+    rude: "មិនសមរម្យ",
 
     // Admin Tabs
     tabWords: "ពាក្យហាមឃាត់",
@@ -366,11 +416,11 @@ export const TRANSLATIONS = {
     examplesTitle: "ទិន្នន័យបង្រៀន",
     retrainBadge: "ប្រើពេលបង្រៀនលើកក្រោយ",
     examplesDesc:
-      "ប្រយោគទាំងនេះប្រើសម្រាប់បង្រៀន AI ពេលអ្នកបង្រៀនម៉ូដែល (retrain) លើកក្រោយ។ គួរបន្ថែមទាំងសារសុភាព និងសារឈ្លើយឱ្យគ្រប់ភាសា។",
+      "ប្រយោគទាំងនេះប្រើសម្រាប់បង្រៀន AI ពេលអ្នកបង្រៀនម៉ូដែល (retrain) លើកក្រោយ។ គួរបន្ថែមទាំងសារសមរម្យ និងសារមិនសមរម្យឱ្យគ្រប់ភាសា។",
     downloadCsv: "ទាញយក examples.csv",
     downloadSampleCsv: "ទាញយកគំរូ CSV",
     sentenceLabel: "ប្រយោគ",
-    sentencePlaceholder: "បន្ថែមប្រយោគជូនពរសុភាព ឬឈ្លើយ…",
+    sentencePlaceholder: "បន្ថែមប្រយោគជូនពរសមរម្យ ឬមិនសមរម្យ…",
     languageLabel: "ភាសា",
     thisIsLabel: "ប្រភេទ",
     addExample: "បន្ថែមឧទាហរណ៍",
@@ -404,10 +454,10 @@ export const TRANSLATIONS = {
     runTest: "សាកល្បង",
     testingProgress: "កំពុងពិនិត្យ",
     showRawJson: "បង្ហាញទិន្នន័យ JSON",
-    saveAsFine: "រក្សាទុកជា សុភាព",
-    saveAsRude: "រក្សាទុកជា ឈ្លើយ",
-    savedFine: "បានរក្សាទុក សុភាព",
-    savedRude: "បានរក្សាទុក ឈ្លើយ",
+    saveAsFine: "រក្សាទុកជា សមរម្យ",
+    saveAsRude: "រក្សាទុកជា មិនសមរម្យ",
+    savedFine: "បានរក្សាទុក សមរម្យ",
+    savedRude: "បានរក្សាទុក មិនសមរម្យ",
     alreadySaved: "មានក្នុងទិន្នន័យរួចហើយ",
     addBadWordBtn: "+ ពាក្យហាមឃាត់",
     badWordInputPlaceholder: "ពាក្យ ឬឃ្លាត្រូវហាមឃាត់…",
@@ -430,9 +480,33 @@ export const TRANSLATIONS = {
       "សរសេរ ឬបញ្ចូលបញ្ជីសារជូនពរ (មួយជួរមួយសារ) ឬចុចឧទាហរណ៍ ដើម្បីពិនិត្យរហូតដល់ 15 សារក្នុងពេលតែមួយ។",
     batchFilterAll: "ទាំងអស់",
     batchFilterFlagged: "មិនសមរម្យ",
-    batchFilterSafe: "សុភាព",
+    batchFilterSafe: "សមរម្យ",
     batchNoFilterMatch: "គ្មានសារដែលត្រូវនឹងការជ្រើសរើសនេះទេ។",
     batchCheckedCount: "បានពិនិត្យ",
+    paste: "បិទភ្ជាប់",
+    clipboardDenied: "កម្មវិធីរុករកមិនអនុញ្ញាតឱ្យបិទភ្ជាប់ស្វ័យប្រវត្តិទេ — សូមបិទភ្ជាប់ផ្ទាល់ក្នុងប្រអប់។",
+    copySafeWishes: "ចម្លងសារសមរម្យ",
+    copiedSafe: "បានចម្លង ✓",
+    downloadBatchCsv: "ទាញយក CSV",
+    checkingSkeleton: "កំពុងវិភាគសារ…",
+    openColabRetrain: "បើក Colab ដើម្បីបង្រៀន AI",
+    retrainReminderTitle: "ទិន្នន័យបង្រៀនត្រូវបានកែប្រែ",
+    retrainReminderBody:
+      "សូមបង្រៀនម៉ូដែលឡើងវិញក្នុង Google Colab រួចចាប់ផ្តើម Hugging Face Space ឡើងវិញម្តង ដើម្បីឱ្យ AI ប្រើទិន្នន័យថ្មី។",
+    downloadWordsCsv: "ទាញយក words.csv",
+    toastWordsCsvDownloaded: "បានទាញយក words.csv",
+    loadQaWishes: "សាកល្បងឈុតសារគំរូ (11)",
+    recheck: "ពិនិត្យម្តងទៀត",
+    rechecking: "កំពុងពិនិត្យ…",
+    healthBalanced: "តុល្យភាពទិន្នន័យល្អប្រសើរ",
+    healthNoWords: "មិនទាន់មានពាក្យហាមឃាត់ទេ — បន្ថែមពាក្យមិនសមរម្យធ្ងន់ធ្ងរ ដើម្បីហាមឃាត់ភ្លាមៗ",
+    healthNeedMoreFine: "គួរបន្ថែមសារសមរម្យបន្ថែម",
+    healthNeedMoreRude: "គួរបន្ថែមសារមិនសមរម្យបន្ថែម",
+    healthLowData: "មានទិន្នន័យតិចនៅឡើយ",
+    modelNoticeTitle: "អំពីម៉ូដែល AI",
+    modelNoticeBody:
+      "ប្រព័ន្ធពិនិត្យតាមបញ្ជីពាក្យហាមឃាត់ជាមុនសិន រួចប្រើម៉ូដែល AI (XLM-RoBERTa) ដែលបានបង្រៀនសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស ដើម្បីយល់អត្ថន័យប្រយោគ។",
+    viewModelOnHf: "មើលម៉ូដែលលើ Hugging Face",
   },
 };
 
