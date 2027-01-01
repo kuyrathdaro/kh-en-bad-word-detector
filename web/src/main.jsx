@@ -35,6 +35,7 @@ function App() {
   const [lang, setLang] = useState(readInitialLang);
   const [theme, setTheme] = useState(readInitialTheme);
   const [apiStatus, setApiStatus] = useState("checking");
+  const [modelVersion, setModelVersion] = useState(null);
 
   const t = useMemo(() => createTranslator(lang), [lang]);
 
@@ -64,8 +65,11 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    checkHealth(controller.signal).then((ok) => {
-      if (!controller.signal.aborted) setApiStatus(ok ? "online" : "offline");
+    checkHealth(controller.signal).then(({ ok, modelVersion: version }) => {
+      if (!controller.signal.aborted) {
+        setApiStatus(ok ? "online" : "offline");
+        if (version) setModelVersion(version);
+      }
     });
     return () => controller.abort();
   }, []);
@@ -177,13 +181,50 @@ function App() {
       </header>
 
       <main className={`page-shell ${admin ? "is-admin" : "is-checker"}`}>
-        {admin ? <AdminPage lang={lang} t={t} /> : <CheckPage lang={lang} t={t} />}
+        {admin ? (
+          <AdminPage lang={lang} t={t} />
+        ) : (
+          <CheckPage
+            lang={lang}
+            t={t}
+            apiStatus={apiStatus}
+            modelVersion={modelVersion}
+            onModelVersion={setModelVersion}
+          />
+        )}
       </main>
 
       <footer className="site-footer">
-        <span>{t("footerLeft")}</span>
-        <span aria-hidden="true" className="footer-sep">·</span>
-        <span>{t("footerRight")}</span>
+        <div className={`site-footer-inner${admin ? " is-admin" : ""}`}>
+          <span className="footer-credit">
+            © {new Date().getFullYear()} {t("brand")} · Rathdaro Kuy
+          </span>
+          <nav className="footer-links" aria-label="Project links">
+            <a
+              href="https://github.com/kuyrathdaro/kh-en-wish-moderator"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
+            <span aria-hidden="true" className="footer-sep">·</span>
+            <a
+              href="https://huggingface.co/spaces/kuyrathdaro/kh-en-wish-moderator"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("footerSpace")}
+            </a>
+            <span aria-hidden="true" className="footer-sep">·</span>
+            <a
+              href="https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("footerModel")}
+            </a>
+          </nav>
+        </div>
       </footer>
     </>
   );

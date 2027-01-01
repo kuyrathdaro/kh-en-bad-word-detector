@@ -95,3 +95,19 @@ assert allowed("https://evil.example") is None
 """
     env = {**os.environ, "WEB_ORIGINS": "https://me.netlify.app/, https://other.example"}
     subprocess.run([sys.executable, "-c", code], env=env, cwd=main.WEB_DIR.parent.parent, check=True)
+
+
+def test_health_reports_model_version(make_client):
+    reply = make_client(
+        lambda request: httpx.Response(200, json={"status": "ok", "model_version": "xlmr-test@main"})
+    ).get("/health")
+    assert reply.status_code == 200
+    assert reply.json() == {"status": "ok", "model_version": "xlmr-test@main"}
+
+    def down(request):
+        raise httpx.ConnectError("down")
+
+    reply = make_client(down).get("/health")
+    assert reply.status_code == 200
+    assert reply.json() == {"status": "ok", "model_version": None}
+

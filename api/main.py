@@ -98,8 +98,15 @@ class CheckResponse(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
-    return {"status": "ok"}
+async def health(request: Request) -> dict:
+    model_version = None
+    try:
+        reply = await request.app.state.model_client.get("/health", timeout=2)
+        if reply.is_success:
+            model_version = reply.json().get("model_version")
+    except httpx.HTTPError:
+        pass
+    return {"status": "ok", "model_version": model_version}
 
 
 @app.post("/web/check", dependencies=[Depends(limit_page)], include_in_schema=False)
