@@ -24,12 +24,10 @@ function App() {
                 <path d="m9 12.2 2.1 2.1 4-4.2" />
               </svg>
             </span>
-            <span>Wish Moderator</span>
+            <span>Khmer/English Wish Moderator</span>
           </a>
-          {admin ? (
+          {admin && (
             <a id="nav-check" href="#" className="btn btn-secondary btn-sm">← Back to checker</a>
-          ) : (
-            <span className="brand-lang">KH · EN</span>
           )}
         </div>
       </header>
