@@ -47,3 +47,15 @@ def test_rude_scores_above_polite(client, rude, polite):
 
 def test_invisible_breaks_do_not_change_the_score(client):
     assert score(client, "អា\u200bល្ងង់") == score(client, "អាល្ងង់")
+
+
+def test_load_rows_strips_utf8_bom_and_skips_blank_lines(tmp_path):
+    csv_path = tmp_path / "excel.csv"
+    csv_path.write_bytes(
+        "\ufefftext,lang,label\n\nyou are a dog,en,1\n   ,en,0\nអាឆ្កែ,km,1\n".encode("utf-8")
+    )
+    rows = load_rows(csv_path)
+    assert rows == [
+        {"text": "you are a dog", "lang": "en", "label": "1"},
+        {"text": "អាឆ្កែ", "lang": "km", "label": "1"},
+    ]
