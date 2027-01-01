@@ -1,5 +1,5 @@
 ---
-title: Khmer/English bad word detector
+title: Khmer/English wish moderator
 emoji: 💬
 colorFrom: blue
 colorTo: red
@@ -12,7 +12,7 @@ preload_from_hub:
   - unitary/multilingual-toxic-xlm-roberta
 ---
 
-# Khmer/English bad word detector
+# Khmer/English wish moderator
 
 Scores a message in Khmer or English from 0 to 1 and flags rude ones. Other apps call it
 over HTTP, and it has a page to try it and an admin page.
@@ -111,7 +111,7 @@ you are an idiot,en,1
 `1` for rude, `0` for fine. In Excel, save as "CSV UTF-8", or the Khmer text is lost.
 
 To teach the model itself, open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb)
-in Colab ([Open in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-bad-word-detector/blob/main/notebooks/finetune_xlmr.ipynb))
+in Colab ([Open in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-wish-moderator/blob/main/notebooks/finetune_xlmr.ipynb))
 or Kaggle with a GPU. It can pull `examples.csv` (and an optional fixed `test.csv`) directly
 from your private `DATA_REPO` using a `HF_TOKEN` secret, or use a file you download from
 the admin page. Include rude and fine messages in every language (including contrast pairs),

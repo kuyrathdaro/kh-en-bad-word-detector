@@ -1,5 +1,5 @@
 {
-  "name": "bad-word-detector-web",
+  "name": "wish-moderator-web",
   "private": true,
   "type": "module",
   "scripts": {

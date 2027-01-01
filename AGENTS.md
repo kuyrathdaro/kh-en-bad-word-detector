@@ -4,7 +4,7 @@ This is the one place for agent instructions. `CLAUDE.md` and `GEMINI.md` only p
 
 ## What this repo is
 
-A Khmer/English bad word detector: other apps send a message over HTTP and get a score from
+A Khmer/English wish moderator: other apps send a message over HTTP and get a score from
 0 to 1 and whether it is rude. It has a public check page and an admin page.
 
 | Path | What it is |

@@ -23,7 +23,7 @@ export default function CheckPage() {
 
   return (
     <>
-      <h1>Bad word detector</h1>
+      <h1>Wish moderator</h1>
       <p>Type a sentence in Khmer or English to see whether it is rude.</p>
       <form onSubmit={submit}>
         <label htmlFor="text">Sentence</label>
