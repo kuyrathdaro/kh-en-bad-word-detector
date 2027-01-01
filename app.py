@@ -26,7 +26,7 @@ main.model_transport = httpx.ASGITransport(app=model_app)
 @spaces.GPU(duration=30)
 def score_all(lines: list[str]) -> list[float]:
     # On ZeroGPU this runs in a separate process, so the API's copy stays on the CPU.
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and hasattr(model, "model"):
         model.model.to("cuda")
     return [model.score(line) for line in lines]
 
@@ -53,7 +53,9 @@ page = gr.Interface(
     api_name=False,
 )
 # History off: sentences people check are not kept.
-app = gr.mount_gradio_app(main.app, page, path="/", run_history=False)
+# SSR off: Hugging Face sets GRADIO_SSR_MODE=True, which makes mount_gradio_app start
+# a Node proxy on port 7860 before uvicorn and ZeroGPU startup run.
+app = gr.mount_gradio_app(main.app, page, path="/", run_history=False, ssr_mode=False)
 
 if __name__ == "__main__":
     # ZeroGPU stops a Space that does not report its GPU function at start. Versions of
