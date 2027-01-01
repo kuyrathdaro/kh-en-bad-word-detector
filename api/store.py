@@ -36,11 +36,13 @@ class LocalFiles:
 class HubFiles:
     permanent = True
 
-    def __init__(self, repo: str, token: str):
+    def __init__(self, repo: str, token: str, *, allow_public: bool = False):
         self.repo, self.token = repo, token
         self.api = HfApi(token=token)
-        if not self.api.dataset_info(repo).private:
-            raise RuntimeError(f"{repo} is public: make it private, it can hold real messages")
+        if not allow_public and not self.api.dataset_info(repo).private:
+            raise RuntimeError(
+                f"{repo} is public: make it private, or set ALLOW_PUBLIC_DATA_REPO=true if it holds only public data"
+            )
 
     def read(self, name: str) -> str | None:
         try:

@@ -86,6 +86,7 @@ your app's server, not from browser code, so the key stays secret.
 | `ADMIN_PASSWORD` | empty | At least 12 characters. While shorter, the admin page is off |
 | `WEB_ORIGINS` | empty | Address of the pages when hosted elsewhere, e.g. `https://my-site.netlify.app` |
 | `DATA_REPO` | empty | Private Hugging Face dataset that keeps admin changes, e.g. `me/detector-data` |
+| `ALLOW_PUBLIC_DATA_REPO` | `false` | Set to `true` to allow a public `DATA_REPO` (only when it holds synthetic/public data, never real private messages) |
 | `HF_TOKEN` | empty | Hugging Face token that can write to `DATA_REPO` |
 | `DATA_DIR` | `data/private/admin` | Folder for admin changes when `DATA_REPO` is empty |
 | `THRESHOLD` | `0.5` | Score at which a message is flagged |
