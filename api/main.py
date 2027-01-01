@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="Khmer/English wish moderator", lifespan=lifespan)
+app = FastAPI(title="Khmer/English Wish Moderator", lifespan=lifespan)
 # Only the pages' own address may call this from a browser. Servers are not affected.
 app.add_middleware(
     CORSMiddleware,
