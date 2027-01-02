@@ -15,9 +15,10 @@ preload_from_hub:
 # Khmer/English Wish Moderator
 
 Scores a wedding wish or message in **Khmer (`km`)**, **Romanized Khmer (`km-latn`)**, or
-**English (`en`)** from `0` to `1` and flags rude ones. Combines an instant admin-managed
-word list with a fine-tuned XLM-RoBERTa model, served over HTTP with a public checker
-(single & batch), an admin workspace (`/admin`), and live model performance metrics.
+**English (`en`)** from `0` to `1` and flags rude ones using a fine-tuned XLM-RoBERTa model.
+Served over HTTP with a rate-limited public checker (single & batch), unlimited API-key
+endpoints (`/v1/check`, `/v1/check/batch`), and an admin workspace (`/admin`) for training
+data, live testing, API keys, and model metrics.
 
 **[Live Web App](https://kh-en-wish-moderator.netlify.app)** ·
 **[Fine-tuned Model](https://huggingface.co/kuyrathdaro/xlmr-kh-en-wish-moderator)** ·
@@ -32,7 +33,7 @@ word list with a fine-tuned XLM-RoBERTa model, served over HTTP with a public ch
 
 ```
 web/             front end (React): check page and admin page
-api/             back end: public API, admin routes, word list, storage
+api/             back end: public API, admin routes, API keys, storage
 model_service/   AI: text clean-up, training, and the internal scoring service
 notebooks/       fine-tune XLM-R on a free Colab or Kaggle GPU
 data/seed.csv    example sentences: text, lang (en, km, km-latn), label (1 = rude)
@@ -93,8 +94,9 @@ The reply looks like this (made-up score):
 {"score": 0.98, "flagged": true, "reason": "model", "model_version": "..."}
 ```
 
-`reason` is `word_list` when the message contains a word the admin added. Call this from
-your app's server, not from browser code, so the key stays secret.
+Scoring uses the fine-tuned AI model (`"reason": "model"`). Call `/v1/check` and
+`/v1/check/batch` from your app's server, not from browser code, so the key stays secret.
+Keys created in `/admin` → **API keys** work alongside `API_KEY` with no rate limit.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -119,9 +121,9 @@ your app's server, not from browser code, so the key stays secret.
 
 ## Teach it Khmer
 
-For quick results, add rude Khmer words on the admin page: they work at once.
-
-To add many at once, paste a list there (one per line), or upload a CSV of examples:
+Scoring uses the fine-tuned AI model only. To improve it, add labeled **Fine (`0`)** and
+**Rude (`1`)** examples in `/admin` → **Training data** (one at a time, paste a list, or
+upload a CSV of examples):
 
 ```csv
 text,lang,label
@@ -129,19 +131,22 @@ text,lang,label
 you are an idiot,en,1
 ```
 
-`lang` is `en`, `km` (Khmer script) or `km-latn` (Khmer typed in Latin letters). `label` is
-`1` for rude, `0` for fine. In Excel, save as "CSV UTF-8", or the Khmer text is lost.
+`lang` is `en`, `km` (Khmer script) or `km-latn` (Romanized Khmer — Khmer typed in Latin
+letters). `label` is `1` for rude, `0` for fine. In Excel, save as "CSV UTF-8", or the Khmer
+text is lost.
 
 To teach the model itself, open [`notebooks/finetune_xlmr.ipynb`](notebooks/finetune_xlmr.ipynb)
 in Colab ([Open in Colab](https://colab.research.google.com/github/kuyrathdaro/kh-en-wish-moderator/blob/main/notebooks/finetune_xlmr.ipynb))
 or Kaggle with a GPU. It can pull `examples.csv` (and an optional fixed `test.csv`) directly
 from your private `DATA_REPO` using a `HF_TOKEN` secret, or use a file you download from
-the admin page. Include rude and fine messages in every language (including contrast pairs),
-or the model can forget its English. The notebook compares the small baseline, XLM-R before
-and XLM-R after on messages none of them trained on, plus scores across candidate thresholds
-(`0.3`–`0.7`). Uploading the result to Hugging Face Hub is optional and off by default; if
-you point the Space at a private model, give the Space's `HF_TOKEN` read access to that
-model repository too.
+the admin page. Include rude and fine messages in every language (including contrast pairs,
+such as polite openers with rude endings so the model reads the full sentence), or the model
+can forget its English or rely on shortcuts. The notebook compares the small baseline, XLM-R
+before and XLM-R after on messages none of them trained on, plus scores across candidate
+thresholds (`0.3`–`0.7`). Uploading the result to Hugging Face Hub, ModelScope, or Kaggle
+Models is optional and off by default. After publishing a new model, restart the Hugging Face
+Space to load it; if you point the Space at a private model, give the Space's `HF_TOKEN` read
+access to that model repository too.
 
 To run the small baseline instead of XLM-R:
 
