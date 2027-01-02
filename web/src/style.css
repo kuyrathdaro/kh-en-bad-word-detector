@@ -1512,7 +1512,7 @@ select {
 
 .balance-row {
   display: grid;
-  grid-template-columns: 6.8rem minmax(0, 1fr) 4.4rem;
+  grid-template-columns: 8.2rem minmax(0, 1fr) 4.4rem;
   align-items: center;
   gap: 0.65rem;
   font-size: 0.81rem;
@@ -2943,7 +2943,7 @@ a.model-live-pill:hover {
   }
 
   .balance-row {
-    grid-template-columns: 5.8rem minmax(0, 1fr) 3.8rem;
+    grid-template-columns: 7.2rem minmax(0, 1fr) 3.8rem;
   }
 
   .metrics-kpis {

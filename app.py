@@ -48,7 +48,7 @@ page = gr.Interface(
     gr.Textbox(label="Sentences, one per line (up to 200)", lines=6),
     gr.Dataframe(headers=["Sentence", "Result", "Score"], label="Results"),
     title="Khmer/English Wish Moderator",
-    description="Checks Khmer, Khmer Latin, and English wishes (one per line) using the word list and AI model.",
+    description="Checks Khmer, Romanized Khmer, and English wishes (one per line) using the word list and AI model.",
     flagging_mode="never",
     api_name=False,
 )
