@@ -77,20 +77,19 @@ def test_admin_is_off_without_a_strong_password(client, monkeypatch, password):
     assert client.get("/admin/api/data", headers=auth(password)).status_code == 503
 
 
-def test_added_word_flags_at_once_until_removed(client):
-    assert not check(client, "អាល្ងង់")["flagged"]
+def test_check_always_uses_model_even_when_words_exist(client):
     reply = client.post("/admin/api/words", json={"word": " ល្ងង់ "}, headers=auth())
     assert reply.json()["words"] == ["ល្ងង់"]
     assert check(client, "អាល្ងង់") == {
-        "score": 1.0,
-        "flagged": True,
-        "reason": "word_list",
-        "model_version": None,
+        "score": 0.1,
+        "flagged": False,
+        "reason": "model",
+        "model_version": "test",
     }
     again = client.post("/admin/api/words", json={"word": "ល្ងង់"}, headers=auth())
     assert again.status_code == 409
     client.post("/admin/api/words/remove", json={"value": "ល្ងង់"}, headers=auth())
-    assert not check(client, "អាល្ងង់")["flagged"]
+    assert client.get("/admin/api/data", headers=auth()).json()["words"] == []
 
 
 def test_invisible_only_word_is_refused(client):

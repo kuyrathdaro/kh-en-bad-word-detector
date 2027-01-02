@@ -13,7 +13,6 @@ import torch
 import uvicorn
 
 from api import main
-from api.words import contains_word
 from model_service.app import app as model_app
 from model_service.app import load_model
 
@@ -37,8 +36,6 @@ def check_lines(text: str) -> list[list]:
         return []
     rows = []
     for line, score in zip(lines, score_all(lines)):
-        if contains_word(main.app.state.store.pattern, line):
-            score = 1.0
         rows.append([line, "Rude" if score >= main.THRESHOLD else "Fine", round(score, 3)])
     return rows
 
@@ -48,7 +45,7 @@ page = gr.Interface(
     gr.Textbox(label="Sentences, one per line (up to 200)", lines=6),
     gr.Dataframe(headers=["Sentence", "Result", "Score"], label="Results"),
     title="Khmer/English Wish Moderator",
-    description="Checks Khmer, Romanized Khmer, and English wishes (one per line) using the word list and AI model.",
+    description="Checks Khmer, Romanized Khmer, and English wishes (one per line) using the fine-tuned AI model.",
     flagging_mode="never",
     api_name=False,
 )

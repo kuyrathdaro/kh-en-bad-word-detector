@@ -160,7 +160,6 @@ def test_v1_batch_check_scores_all_and_validates_size(make_client):
     assert client.post("/v1/check/batch", json={"texts": []}).status_code == 422
     assert client.post("/v1/check/batch", json={"texts": ["hi"] * 51}).status_code == 422
 
-    main.app.state.store.add("words", {"word": "អាឆ្កែ"})
     reply = client.post(
         "/v1/check/batch",
         json={"texts": ["សូមជូនពរ", "អាឆ្កែ"]},
@@ -169,7 +168,7 @@ def test_v1_batch_check_scores_all_and_validates_size(make_client):
     assert reply.json() == {
         "results": [
             {"score": 0.2, "flagged": False, "reason": "model", "model_version": "test"},
-            {"score": 1.0, "flagged": True, "reason": "word_list", "model_version": None},
+            {"score": 0.2, "flagged": False, "reason": "model", "model_version": "test"},
         ]
     }
 

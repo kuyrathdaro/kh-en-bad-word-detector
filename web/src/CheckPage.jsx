@@ -482,45 +482,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                     label={t("meterLabel")}
                     cutoffLabel={t("thresholdCutoff")}
                   />
-
-                  <div className="layer-list">
-                    <div className="layer-row">
-                      <span
-                        className={`layer-dot ${result.reason === "word_list" ? "is-rude" : "is-fine"}`}
-                        aria-hidden="true"
-                      />
-                      <div className="layer-copy">
-                        <span className="layer-name">{t("layerWordList")}</span>
-                        <span className="layer-value">
-                          {result.reason === "word_list"
-                            ? t("layerWordListMatched")
-                            : t("layerWordListClear")}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="layer-row">
-                      <span
-                        className={`layer-dot ${
-                          result.reason === "word_list"
-                            ? "is-skipped"
-                            : tier === "rude"
-                              ? "is-rude"
-                              : tier === "borderline"
-                                ? "is-borderline"
-                                : "is-fine"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <div className="layer-copy">
-                        <span className="layer-name">{t("layerAiModel")}</span>
-                        <span className="layer-value">
-                          {result.reason === "word_list"
-                            ? t("layerAiModelSkipped")
-                            : `${t("aiModelEvaluated")} (${percent}%)`}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
                 </div>
               )}
             </section>
@@ -789,13 +750,6 @@ export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }
                         label={t("meterLabel")}
                         cutoffLabel={t("thresholdCutoff")}
                       />
-                      <div className="batch-row-meta">
-                        <span>
-                          {row.result.reason === "word_list"
-                            ? t("wordListBlocked")
-                            : t("aiModelEvaluated")}
-                        </span>
-                      </div>
                     </article>
                   );
                 })}
