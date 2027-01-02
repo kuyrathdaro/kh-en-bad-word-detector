@@ -71,10 +71,20 @@ for the admin page. To work on the front end, also run `npm run dev` in `web/`.
 
 ## Call it
 
+Single wish (unlimited with an `API_KEY` or an admin-created key from `/admin`):
+
 ```sh
 curl http://localhost:8000/v1/check \
   -H "Content-Type: application/json" -H "X-API-Key: $API_KEY" \
   -d '{"text": "you are an idiot"}'
+```
+
+Batch (up to 50 wishes in one request):
+
+```sh
+curl http://localhost:8000/v1/check/batch \
+  -H "Content-Type: application/json" -H "X-API-Key: $API_KEY" \
+  -d '{"texts": ["សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល", "you are an idiot"]}'
 ```
 
 The reply looks like this (made-up score):
@@ -88,15 +98,16 @@ your app's server, not from browser code, so the key stays secret.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `API_KEY` | empty | Key callers must send. While empty, `/v1/check` is off |
+| `API_KEY` | empty | Env API key callers may send (in addition to keys created in `/admin`). While no key exists, `/v1/check` is off |
 | `ADMIN_PASSWORD` | empty | At least 12 characters. While shorter, the admin page is off |
-| `WEB_ORIGINS` | empty | Address of the pages when hosted elsewhere, e.g. `https://my-site.netlify.app` |
+| `WEB_ORIGINS` | empty | Address of the pages when hosted elsewhere, e.g. `https://my-site.netlify.app`. Also blocks direct non-browser calls to `/web/check` |
 | `DATA_REPO` | empty | Private Hugging Face dataset that keeps admin changes, e.g. `me/detector-data` |
 | `ALLOW_PUBLIC_DATA_REPO` | `false` | Set to `true` to allow a public `DATA_REPO` (only when it holds synthetic/public data, never real private messages) |
 | `HF_TOKEN` | empty | Hugging Face token that can write to `DATA_REPO` |
 | `DATA_DIR` | `data/private/admin` | Folder for admin changes when `DATA_REPO` is empty |
 | `THRESHOLD` | `0.5` | Score at which a message is flagged |
-| `PAGE_CHECKS_PER_MINUTE` | `60` | Limit for the check page, all visitors together |
+| `PAGE_CHECKS_PER_MINUTE` | `60` | Global limit for the public check page, all visitors together |
+| `PAGE_CHECKS_PER_IP_PER_MINUTE` | `20` | Per-IP limit for the public check page |
 | `MODEL` | `unitary/multilingual-toxic-xlm-roberta` | A Hugging Face model name, a fine-tuned folder, or a baseline `.joblib` file |
 | `MODEL_REVISION` | `main` | Which version of a Hugging Face model to use |
 | `MODEL_URL` | `http://localhost:8001` | Where the API finds the model service |

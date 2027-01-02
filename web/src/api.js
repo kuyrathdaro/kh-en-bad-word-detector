@@ -1,5 +1,5 @@
 // Where the API is. Empty when the API itself serves this page.
-const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+export const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 // Returns the response, or throws an Error whose message can be shown to the user.
 export async function call(path, { body, password, signal } = {}) {

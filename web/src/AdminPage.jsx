@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { call } from "./api.js";
+import { API_URL, call } from "./api.js";
 import ScoreMeter, { riskTier } from "./components/ScoreMeter.jsx";
 import {
   COLAB_NOTEBOOK_URL,
@@ -63,6 +63,7 @@ export default function AdminPage({ lang, t }) {
   const [showPassword, setShowPassword] = useState(false);
   const [data, setData] = useState(null);
   const [modelInfo, setModelInfo] = useState(null);
+  const [apiKeysInfo, setApiKeysInfo] = useState({ keys: [], has_env_key: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState("words");
@@ -90,6 +91,18 @@ export default function AdminPage({ lang, t }) {
       setModelInfo(info);
     } catch {
       // Optional card: ignore if older backend or model service is unavailable.
+    }
+  }
+
+  async function fetchApiKeys(pw = password) {
+    try {
+      const info = await (await call("/admin/api/keys", { password: pw })).json();
+      setApiKeysInfo({
+        keys: Array.isArray(info.keys) ? info.keys : [],
+        has_env_key: Boolean(info.has_env_key),
+      });
+    } catch {
+      // Ignore if an older backend does not expose /admin/api/keys yet.
     }
   }
 
@@ -134,6 +147,7 @@ export default function AdminPage({ lang, t }) {
   function signOut() {
     setData(null);
     setModelInfo(null);
+    setApiKeysInfo({ keys: [], has_env_key: false });
     setPassword("");
     setShowPassword(false);
     setError("");
@@ -194,7 +208,10 @@ export default function AdminPage({ lang, t }) {
             className="form-stack"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (await safeSend("data")) fetchModelMetrics(password);
+              if (await safeSend("data")) {
+                fetchModelMetrics(password);
+                fetchApiKeys(password);
+              }
             }}
           >
             <div className="field">
@@ -256,6 +273,7 @@ export default function AdminPage({ lang, t }) {
             onClick={async () => {
               if (await safeSend("data")) {
                 fetchModelMetrics();
+                fetchApiKeys();
                 notify(t("refreshedToast"));
               }
             }}
@@ -353,6 +371,18 @@ export default function AdminPage({ lang, t }) {
         >
           <span>{t("tabLiveTest")}</span>
         </button>
+        <button
+          id="tab-api-keys"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "api-keys"}
+          aria-controls="panel-api-keys"
+          className="admin-tab"
+          onClick={() => setActiveTab("api-keys")}
+        >
+          <span>{t("tabApiKeys")}</span>
+          <span className="tab-count">{apiKeysInfo.keys.length}</span>
+        </button>
       </div>
 
       {activeTab === "words" && (
@@ -382,7 +412,18 @@ export default function AdminPage({ lang, t }) {
       )}
       {activeTab === "live-test" && (
         <div id="panel-live-test" role="tabpanel" aria-labelledby="tab-live-test">
-          <LiveTestPanel send={send} notify={notify} uiLang={lang} t={t} />
+          <LiveTestPanel send={send} password={password} notify={notify} uiLang={lang} t={t} />
+        </div>
+      )}
+      {activeTab === "api-keys" && (
+        <div id="panel-api-keys" role="tabpanel" aria-labelledby="tab-api-keys">
+          <ApiKeysPanel
+            apiKeysInfo={apiKeysInfo}
+            setApiKeysInfo={setApiKeysInfo}
+            password={password}
+            notify={notify}
+            t={t}
+          />
         </div>
       )}
 
@@ -1603,7 +1644,7 @@ function ExamplesPanel({ examples, send, busy, download, notify, uiLang, t }) {
   );
 }
 
-function LiveTestPanel({ send, notify, uiLang, t }) {
+function LiveTestPanel({ send, password, notify, uiLang, t }) {
   const [input, setInput] = useState("");
   const [testing, setTesting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -1634,7 +1675,7 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
     try {
       for (let i = 0; i < targets.length; i += 1) {
         const line = targets[i];
-        const reply = await call("/web/check", { body: { text: line } });
+        const reply = await call("/admin/api/check", { body: { text: line }, password });
         const payload = await reply.json();
         collected.push({
           id: `${Date.now()}-${i}`,
@@ -1666,7 +1707,7 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
   async function recheckRow(row) {
     patchRow(row.id, { rechecking: true });
     try {
-      const reply = await call("/web/check", { body: { text: row.text } });
+      const reply = await call("/admin/api/check", { body: { text: row.text }, password });
       const payload = await reply.json();
       patchRow(row.id, { payload, rechecking: false });
     } catch (problem) {
@@ -1962,3 +2003,278 @@ function LiveTestPanel({ send, notify, uiLang, t }) {
     </section>
   );
 }
+
+function ApiKeysPanel({ apiKeysInfo, setApiKeysInfo, password, notify, t }) {
+  const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [revokingId, setRevokingId] = useState(null);
+  const [confirmId, setConfirmId] = useState(null);
+  const [createdKey, setCreatedKey] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  const [snippetMode, setSnippetMode] = useState("single");
+  const [error, setError] = useState("");
+
+  const apiBase =
+    API_URL || (typeof window !== "undefined" ? window.location.origin : "https://kuyrathdaro-kh-en-wish-moderator.hf.space");
+
+  const curlSnippet =
+    snippetMode === "single"
+      ? `curl -X POST "${apiBase}/v1/check" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: $WISH_MOD_API_KEY" \\\n  -d '{"text": "សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល"}'`
+      : `curl -X POST "${apiBase}/v1/check/batch" \\\n  -H "Content-Type: application/json" \\\n  -H "X-API-Key: $WISH_MOD_API_KEY" \\\n  -d '{"texts": ["សូមជូនពរគូស្វាមីភរិយាថ្មីមានសុភមង្គល", "Wishing you both love and happiness!"]}'`;
+
+  const jsSnippet =
+    snippetMode === "single"
+      ? `// Run on your wedding site's server/backend (never in browser code)\nconst res = await fetch("${apiBase}/v1/check", {\n  method: "POST",\n  headers: {\n    "Content-Type": "application/json",\n    "X-API-Key": process.env.WISH_MOD_API_KEY,\n  },\n  body: JSON.stringify({ text: wishMessage }),\n});\nconst { flagged, score, reason } = await res.json();`
+      : `// Check up to 50 wishes in one server-side request\nconst res = await fetch("${apiBase}/v1/check/batch", {\n  method: "POST",\n  headers: {\n    "Content-Type": "application/json",\n    "X-API-Key": process.env.WISH_MOD_API_KEY,\n  },\n  body: JSON.stringify({ texts: wishMessages }),\n});\nconst { results } = await res.json();`;
+
+  async function copyText(text, marker) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(marker);
+      window.setTimeout(() => setCopiedId((cur) => (cur === marker ? "" : cur)), 2000);
+    } catch {
+      setError(t("clipboardDenied"));
+    }
+  }
+
+  async function handleCreate(event) {
+    event.preventDefault();
+    const label = name.trim();
+    if (!label || creating) return;
+    setCreating(true);
+    setError("");
+    try {
+      const reply = await (
+        await call("/admin/api/keys", { body: { name: label }, password })
+      ).json();
+      setApiKeysInfo({
+        keys: Array.isArray(reply.keys) ? reply.keys : [],
+        has_env_key: Boolean(reply.has_env_key),
+      });
+      setCreatedKey(reply.key || "");
+      setName("");
+      notify(t("toastKeyCreated"));
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleRevoke(id) {
+    setRevokingId(id);
+    setError("");
+    try {
+      const reply = await (
+        await call("/admin/api/keys/revoke", { body: { id }, password })
+      ).json();
+      setApiKeysInfo({
+        keys: Array.isArray(reply.keys) ? reply.keys : [],
+        has_env_key: Boolean(reply.has_env_key),
+      });
+      setConfirmId(null);
+      notify(t("toastKeyRevoked"));
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setRevokingId(null);
+    }
+  }
+
+  return (
+    <section className="surface-card panel-stack" aria-label={t("apiKeysTitle")}>
+      <div className="section-head">
+        <div>
+          <div className="section-title-row">
+            <h2>{t("apiKeysTitle")}</h2>
+            <span className="status-pill is-instant">{t("unlimitedBadge")}</span>
+          </div>
+          <p className="section-desc">{t("apiKeysDesc")}</p>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="banner banner-error">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {createdKey && (
+        <div className="key-reveal-box" role="status">
+          <div className="key-reveal-head">
+            <strong>{t("newKeyBannerTitle")}</strong>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setCreatedKey("")}
+            >
+              {t("dismiss")}
+            </button>
+          </div>
+          <p className="key-reveal-body">{t("newKeyBannerBody")}</p>
+          <div className="key-reveal-row">
+            <code className="key-secret" id="created-api-key">
+              {createdKey}
+            </code>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => copyText(createdKey, "new-key")}
+            >
+              {copiedId === "new-key" ? t("copiedKey") : t("copyKey")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <form className="inline-add-form" onSubmit={handleCreate}>
+        <div className="field">
+          <label className="field-label" htmlFor="new-api-key-name">
+            {t("newKeyLabel")}
+          </label>
+          <input
+            id="new-api-key-name"
+            type="text"
+            className="input"
+            maxLength={80}
+            placeholder={t("newKeyPlaceholder")}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+          />
+        </div>
+        <button
+          id="create-api-key-btn"
+          type="submit"
+          className="btn btn-primary"
+          disabled={creating || !name.trim()}
+        >
+          {creating && <span className="spinner" aria-hidden="true" />}
+          {creating ? t("creatingKey") : t("createKey")}
+        </button>
+      </form>
+
+      {apiKeysInfo.has_env_key && (
+        <div className="banner banner-info">
+          <span>{t("envKeyActive")}</span>
+        </div>
+      )}
+
+      {apiKeysInfo.keys.length === 0 ? (
+        <div className="empty-state">
+          <p>{t("noApiKeysYet")}</p>
+        </div>
+      ) : (
+        <ul className="item-list">
+          {apiKeysInfo.keys.map((item) => (
+            <li key={item.id} className="item-row">
+              <div className="item-main">
+                <div className="item-text">{item.name}</div>
+                <div className="item-meta">
+                  <span className="mono-badge">{item.prefix}</span>
+                  <span>
+                    {t("createdLabel")}: {item.created_at}
+                  </span>
+                </div>
+              </div>
+              <div className="item-actions">
+                {confirmId === item.id ? (
+                  <>
+                    <span className="confirm-prompt">{t("revokeConfirm")}</span>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={revokingId === item.id}
+                      onClick={() => handleRevoke(item.id)}
+                    >
+                      {t("yes")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={revokingId === item.id}
+                      onClick={() => setConfirmId(null)}
+                    >
+                      {t("no")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost btn-sm"
+                    disabled={revokingId === item.id}
+                    onClick={() => setConfirmId(item.id)}
+                  >
+                    {t("revoke")}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="integration-stack">
+        <div className="section-head">
+          <div>
+            <h3>{t("integrationTitle")}</h3>
+            <p className="section-desc">{t("integrationDesc")}</p>
+          </div>
+          <div className="mode-switch" role="tablist" aria-label={t("integrationTitle")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snippetMode === "single"}
+              className="mode-btn"
+              onClick={() => setSnippetMode("single")}
+            >
+              {t("snippetSingle")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={snippetMode === "batch"}
+              className="mode-btn"
+              onClick={() => setSnippetMode("batch")}
+            >
+              {t("snippetBatch")}
+            </button>
+          </div>
+        </div>
+
+        <div className="code-block-wrap">
+          <div className="code-block-head">
+            <span>JavaScript / Node (fetch)</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => copyText(jsSnippet, "js")}
+            >
+              {copiedId === "js" ? t("copiedKey") : t("copyCode")}
+            </button>
+          </div>
+          <pre className="code-block">
+            <code>{jsSnippet}</code>
+          </pre>
+        </div>
+
+        <div className="code-block-wrap">
+          <div className="code-block-head">
+            <span>cURL</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => copyText(curlSnippet, "curl")}
+            >
+              {copiedId === "curl" ? t("copiedKey") : t("copyCode")}
+            </button>
+          </div>
+          <pre className="code-block">
+            <code>{curlSnippet}</code>
+          </pre>
+        </div>
+      </div>
+    </section>
+  );
+}
+

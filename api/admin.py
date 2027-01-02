@@ -167,3 +167,54 @@ async def model_metrics(request: Request) -> dict:
     except (httpx.HTTPError, ValueError):
         pass
     return {"model_version": None, "metrics": None}
+
+
+KeyName = Annotated[str, StringConstraints(max_length=80), AfterValidator(visible)]
+
+
+class AdminCheckRequest(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class NewApiKey(BaseModel):
+    name: KeyName
+
+
+class RevokeApiKey(BaseModel):
+    id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+
+
+@router.post("/check")
+async def admin_check(body: AdminCheckRequest, request: Request):
+    from api import main
+
+    return await main.score_text(body.text, request)
+
+
+@router.get("/keys")
+def list_keys(store: StoreDep) -> dict:
+    from api import main
+
+    return {"keys": store.list_api_keys(), "has_env_key": bool(main.API_KEY)}
+
+
+@router.post("/keys")
+def create_key(body: NewApiKey, store: StoreDep) -> dict:
+    from api import main
+
+    raw_key, record = saving(store.create_api_key, body.name)
+    return {
+        "key": raw_key,
+        "record": record,
+        "keys": store.list_api_keys(),
+        "has_env_key": bool(main.API_KEY),
+    }
+
+
+@router.post("/keys/revoke")
+def revoke_key(body: RevokeApiKey, store: StoreDep) -> dict:
+    from api import main
+
+    if not saving(store.revoke_api_key, body.id):
+        raise HTTPException(404, "Key not found")
+    return {"keys": store.list_api_keys(), "has_env_key": bool(main.API_KEY)}
