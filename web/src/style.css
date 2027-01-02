@@ -767,6 +767,8 @@ select {
 .notice-copy {
   display: grid;
   gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
 }
 
 .notice-copy strong {
@@ -1310,6 +1312,9 @@ select {
 }
 
 .mono-badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--text-muted);
@@ -2236,6 +2241,7 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
+  min-width: 0;
   max-width: 100%;
   padding: 0.28rem 0.68rem;
   border-radius: var(--radius-full);
@@ -2266,6 +2272,8 @@ a.model-live-pill:hover {
   align-items: center;
   gap: 0.45rem 0.7rem;
   margin-top: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .notice-model-link {
@@ -2295,6 +2303,7 @@ a.model-live-pill:hover {
 }
 
 .model-live-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2587,6 +2596,7 @@ a.model-live-pill:hover {
 .metrics-card {
   display: grid;
   gap: 1rem;
+  min-width: 0;
 }
 
 .metrics-head {
@@ -2595,6 +2605,7 @@ a.model-live-pill:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.65rem 1rem;
+  min-width: 0;
 }
 
 .metrics-head-left {
@@ -2628,6 +2639,8 @@ a.model-live-pill:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 0.76rem;
   font-weight: 500;
@@ -2637,9 +2650,18 @@ a.model-live-pill:hover {
   border-radius: var(--radius-full);
   padding: 0.25rem 0.68rem;
   text-decoration: none;
-  max-width: 100%;
-  overflow-wrap: anywhere;
   transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.metrics-model-link > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metrics-model-link > span:last-child {
+  flex-shrink: 0;
 }
 
 .metrics-model-link:hover {
@@ -2681,6 +2703,7 @@ a.model-live-pill:hover {
 }
 
 .metrics-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2745,11 +2768,11 @@ a.model-live-pill:hover {
 @media (max-width: 900px) {
   .checker-grid,
   .notice-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .overview-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
 
