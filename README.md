@@ -14,7 +14,7 @@ preload_from_hub:
 
 # Khmer/English Wish Moderator
 
-Scores a wedding wish or message in **Khmer (`km`)**, **Khmer Latin (`km-latn`)**, or
+Scores a wedding wish or message in **Khmer (`km`)**, **Romanized Khmer (`km-latn`)**, or
 **English (`en`)** from `0` to `1` and flags rude ones. Combines an instant admin-managed
 word list with a fine-tuned XLM-RoBERTa model, served over HTTP with a public checker
 (single & batch), an admin workspace (`/admin`), and live model performance metrics.

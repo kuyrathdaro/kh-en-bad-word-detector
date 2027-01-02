@@ -1,6 +1,6 @@
 export const LANGUAGES = {
   km: { en: "Khmer", km: "ភាសាខ្មែរ", short: "km" },
-  "km-latn": { en: "Khmer Latin", km: "ខ្មែរឡាតាំង", short: "km-latn" },
+  "km-latn": { en: "Romanized Khmer", km: "ខ្មែរឡាតាំង", short: "km-latn" },
   en: { en: "English", km: "ភាសាអង់គ្លេស", short: "en" },
 };
 
@@ -84,10 +84,10 @@ export const TRANSLATIONS = {
     checkSubtitle:
       "Type or paste a wish in Khmer, English, or Romanized Khmer to check whether it is polite or rude before publishing.",
     wishMessage: "Wish message",
-    wishPlaceholder: "Type a wish in Khmer, English, or Khmer Latin…",
+    wishPlaceholder: "Type a wish in Khmer, English, or Romanized Khmer…",
     tryExample: "Try an example:",
     sampleKhmerFine: "Polite Khmer",
-    sampleKhmerLatnFine: "Polite Khmer Latin",
+    sampleKhmerLatnFine: "Polite Romanized Khmer",
     sampleDogFine: 'Harmless "dog"',
     sampleInsultRude: "Rude insult",
     clear: "Clear",
@@ -103,7 +103,7 @@ export const TRANSLATIONS = {
     layerWordListMatched: "Matched blocked term",
     layerWordListClear: "No match",
     layerAiModel: "AI model",
-    layerAiModelIdle: "Scores tone across Khmer, English, and Khmer Latin",
+    layerAiModelIdle: "Scores tone across Khmer, English, and Romanized Khmer",
     layerAiModelSkipped: "Skipped (blocked by word list)",
     verdictFine: "Safe",
     verdictFineSub: "Polite and safe to publish",
