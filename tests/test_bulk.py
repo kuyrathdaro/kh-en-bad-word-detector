@@ -14,7 +14,7 @@ def test_pasted_words_flag_at_once_and_report_counts(client):
     data = post(client, "words/import", lines=lines).json()
     assert data["words"] == ["ល្ងង់", "chkuot"]
     assert data["result"] == {"added": 2, "duplicates": 1, "blank": 2, "invalid": [6]}
-    assert check(client, "ah CHKUOT ey")["reason"] == "word_list"
+    assert check(client, "ah CHKUOT ey")["reason"] == "model"
     again = post(client, "words/import", lines=lines).json()["result"]
     assert (again["added"], again["duplicates"]) == (0, 3)
 

@@ -20,7 +20,6 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from api import admin
 from api.store import HubFiles, LocalFiles, Store
-from api.words import contains_word
 
 MODEL_URL = os.getenv("MODEL_URL", "http://localhost:8001")
 API_KEY = os.getenv("API_KEY", "")
@@ -192,8 +191,6 @@ async def health(request: Request) -> dict:
 
 async def score_text(text: str, request: Request) -> CheckResponse:
     state = request.app.state
-    if contains_word(state.store.pattern, text):
-        return CheckResponse(score=1.0, flagged=True, reason="word_list", model_version=None)
     try:
         reply = await state.model_client.post("/predict", json={"text": text})
         reply.raise_for_status()

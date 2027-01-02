@@ -126,7 +126,7 @@ export const TRANSLATIONS = {
     // Admin Sign In
     adminSignIn: "Admin sign in",
     adminSignInSub:
-      "Enter your admin password to manage bad words, training data, and live testing. It stays in memory only and clears when you reload.",
+      "Enter your admin password to manage training data, live testing, and API keys. It stays in memory only and clears when you reload.",
     password: "Password",
     show: "Show",
     hide: "Hide",
@@ -283,7 +283,7 @@ export const TRANSLATIONS = {
     healthLowData: "has few examples",
     modelNoticeTitle: "About the AI model",
     modelNoticeBody:
-      "First checks a blocked word list for instant results, then uses a custom Khmer/English AI model (XLM-RoBERTa) to understand sentence tone and context.",
+      "Uses a custom fine-tuned Khmer/English AI model (XLM-RoBERTa) to understand sentence tone and context across Khmer, Romanized Khmer, and English.",
     viewModelOnHf: "View model on Hugging Face",
     modelPerfTitle: "Model performance",
     trainedOnLabel: "Trained on",
@@ -385,7 +385,7 @@ export const TRANSLATIONS = {
     // Admin Sign In
     adminSignIn: "ចូលផ្ទាំងអ្នកគ្រប់គ្រង",
     adminSignInSub:
-      "បញ្ចូលពាក្យសម្ងាត់អ្នកគ្រប់គ្រង ដើម្បីគ្រប់គ្រងពាក្យហាមឃាត់ ទិន្នន័យបង្រៀន AI និងសាកល្បងផ្ទាល់។ ពាក្យសម្ងាត់មិនត្រូវបានរក្សាទុកទេ ហើយនឹងបាត់ពេលអ្នកផ្ទុកទំព័រឡើងវិញ។",
+      "បញ្ចូលពាក្យសម្ងាត់អ្នកគ្រប់គ្រង ដើម្បីគ្រប់គ្រងទិន្នន័យបង្រៀន AI សាកល្បងផ្ទាល់ និងសោ API។ ពាក្យសម្ងាត់មិនត្រូវបានរក្សាទុកទេ ហើយនឹងបាត់ពេលអ្នកផ្ទុកទំព័រឡើងវិញ។",
     password: "ពាក្យសម្ងាត់",
     show: "បង្ហាញ",
     hide: "លាក់",
@@ -542,7 +542,7 @@ export const TRANSLATIONS = {
     healthLowData: "មានទិន្នន័យតិចនៅឡើយ",
     modelNoticeTitle: "អំពីម៉ូដែល AI",
     modelNoticeBody:
-      "ប្រព័ន្ធពិនិត្យតាមបញ្ជីពាក្យហាមឃាត់ជាមុនសិន រួចប្រើម៉ូដែល AI (XLM-RoBERTa) ដែលបានបង្រៀនសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស ដើម្បីយល់អត្ថន័យប្រយោគ។",
+      "ប្រើម៉ូដែល AI (XLM-RoBERTa) ដែលបានបង្រៀនសម្រាប់ភាសាខ្មែរ ខ្មែរឡាតាំង និងអង់គ្លេស ដើម្បីយល់អត្ថន័យ និងបរិបទនៃប្រយោគ។",
     viewModelOnHf: "មើលម៉ូដែលលើ Hugging Face",
     modelPerfTitle: "ប្រសិទ្ធភាពម៉ូដែល AI",
     trainedOnLabel: "បង្រៀនលើ",

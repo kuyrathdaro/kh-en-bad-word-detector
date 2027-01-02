@@ -67,7 +67,7 @@ export default function AdminPage({ lang, t }) {
   const [apiKeysInfo, setApiKeysInfo] = useState({ keys: [], has_env_key: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState("words");
+  const [activeTab, setActiveTab] = useState("examples");
   const [retrainPending, setRetrainPending] = useState(0);
   const [toasts, setToasts] = useState([]);
   const toastTimers = useRef([]);
@@ -152,7 +152,7 @@ export default function AdminPage({ lang, t }) {
     setPassword("");
     setShowPassword(false);
     setError("");
-    setActiveTab("words");
+    setActiveTab("examples");
     setRetrainPending(0);
     setToasts([]);
   }
@@ -333,22 +333,10 @@ export default function AdminPage({ lang, t }) {
         </div>
       )}
 
-      <OverviewCard words={data.words} examples={data.examples} uiLang={lang} t={t} />
+      <OverviewCard examples={data.examples} uiLang={lang} t={t} />
       <ModelMetricsCard modelInfo={modelInfo} uiLang={lang} t={t} />
 
       <div className="admin-tabs" role="tablist" aria-label={t("adminWorkspace")}>
-        <button
-          id="tab-words"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "words"}
-          aria-controls="panel-words"
-          className="admin-tab"
-          onClick={() => setActiveTab("words")}
-        >
-          <span>{t("tabWords")}</span>
-          <span className="tab-count">{data.words.length}</span>
-        </button>
         <button
           id="tab-examples"
           type="button"
@@ -386,18 +374,6 @@ export default function AdminPage({ lang, t }) {
         </button>
       </div>
 
-      {activeTab === "words" && (
-        <div id="panel-words" role="tabpanel" aria-labelledby="tab-words">
-          <WordsPanel
-            words={data.words}
-            send={safeSend}
-            busy={busy}
-            notify={notify}
-            uiLang={lang}
-            t={t}
-          />
-        </div>
-      )}
       {activeTab === "examples" && (
         <div id="panel-examples" role="tabpanel" aria-labelledby="tab-examples">
           <ExamplesPanel
@@ -462,15 +438,8 @@ export default function AdminPage({ lang, t }) {
   );
 }
 
-function OverviewCard({ words, examples, uiLang, t }) {
+function OverviewCard({ examples, uiLang, t }) {
   const stats = useMemo(() => {
-    let khmerWords = 0;
-    let latinWords = 0;
-    for (const w of words) {
-      if (hasKhmer(w)) khmerWords += 1;
-      else latinWords += 1;
-    }
-
     const byLang = {
       km: { fine: 0, rude: 0 },
       "km-latn": { fine: 0, rude: 0 },
@@ -488,19 +457,12 @@ function OverviewCard({ words, examples, uiLang, t }) {
         totalFine += 1;
       }
     }
-    return { khmerWords, latinWords, totalFine, totalRude, byLang };
-  }, [words, examples]);
+    return { totalFine, totalRude, byLang };
+  }, [examples]);
 
   return (
     <section className="surface-card overview-card" aria-label={t("overviewBalance")}>
       <div className="overview-metrics">
-        <div className="overview-metric">
-          <span className="overview-metric-label">{t("overviewWords")}</span>
-          <strong className="overview-metric-value">{words.length}</strong>
-          <span className="overview-metric-sub">
-            {stats.khmerWords} {t("khmerScript")} · {stats.latinWords} {t("latinScript")}
-          </span>
-        </div>
         <div className="overview-metric">
           <span className="overview-metric-label">{t("overviewExamples")}</span>
           <strong className="overview-metric-value">{examples.length}</strong>
@@ -547,9 +509,6 @@ function OverviewCard({ words, examples, uiLang, t }) {
         <div className="health-strip">
           {(() => {
             const tips = [];
-            if (words.length === 0) {
-              tips.push(t("healthNoWords"));
-            }
             for (const code of ["km", "km-latn", "en"]) {
               const entry = stats.byLang[code] ?? { fine: 0, rude: 0 };
               const total = entry.fine + entry.rude;
@@ -1896,21 +1855,11 @@ function LiveTestPanel({ send, password, notify, uiLang, t }) {
                   cutoffLabel={t("thresholdCutoff")}
                 />
 
-                <div className="live-test-meta">
-                  <span>
-                    {row.payload.reason === "word_list"
-                      ? t("wordListBlocked")
-                      : t("aiModelEvaluated")}
-                  </span>
-                  {row.payload.model_version && (
+                {row.payload.model_version && (
+                  <div className="live-test-meta">
                     <span className="mono-badge">{row.payload.model_version}</span>
-                  )}
-                  {row.wordSaved && (
-                    <span className="status-pill is-instant">
-                      {t("blockedToast")}: {row.wordSaved}
-                    </span>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {showJson && (
                   <pre className="json-preview">{JSON.stringify(row.payload, null, 2)}</pre>
@@ -1959,42 +1908,12 @@ function LiveTestPanel({ send, password, notify, uiLang, t }) {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => patchRow(row.id, { wordOpen: !row.wordOpen })}
-                  >
-                    {t("addBadWordBtn")}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
                     disabled={row.rechecking || testing}
                     onClick={() => recheckRow(row)}
                   >
                     {row.rechecking ? t("rechecking") : t("recheck")}
                   </button>
                 </div>
-
-                {row.wordOpen && (
-                  <div className="inline-block-word">
-                    <input
-                      type="text"
-                      className="input"
-                      maxLength={100}
-                      placeholder={t("badWordInputPlaceholder")}
-                      value={row.wordInput}
-                      onChange={(event) => patchRow(row.id, { wordInput: event.target.value })}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={row.wordSaving || !row.wordInput.trim()}
-                      onClick={() => blockWord(row)}
-                    >
-                      {row.wordSaving && <span className="spinner" aria-hidden="true" />}
-                      {t("blockWord")}
-                    </button>
-                  </div>
-                )}
               </article>
             );
           })}
