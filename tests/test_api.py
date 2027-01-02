@@ -113,3 +113,64 @@ def test_health_reports_model_version(make_client):
     assert reply.status_code == 200
     assert reply.json() == {"status": "ok", "model_version": None}
 
+
+def test_per_ip_rate_limit_and_retry_after_header(make_client, monkeypatch):
+    monkeypatch.setattr(main, "PAGE_CHECKS_PER_IP_PER_MINUTE", 2)
+    monkeypatch.setattr(main, "PAGE_CHECKS_PER_MINUTE", 10)
+    client = make_client(scores(0.1), api_key="")
+
+    r1 = client.post("/web/check", json={"text": "hi"}, headers={"X-Forwarded-For": "1.2.3.4"})
+    r2 = client.post("/web/check", json={"text": "hi"}, headers={"X-Forwarded-For": "1.2.3.4"})
+    r3 = client.post("/web/check", json={"text": "hi"}, headers={"X-Forwarded-For": "1.2.3.4"})
+    assert (r1.status_code, r2.status_code, r3.status_code) == (200, 200, 429)
+    assert r1.headers["X-RateLimit-Limit"] == "2"
+    assert r1.headers["X-RateLimit-Remaining"] == "1"
+    assert r2.headers["X-RateLimit-Remaining"] == "0"
+    assert int(r3.headers["Retry-After"]) >= 1
+
+    # Different visitor IP is not blocked by the first IP.
+    other = client.post("/web/check", json={"text": "hi"}, headers={"X-Forwarded-For": "5.6.7.8"})
+    assert other.status_code == 200
+
+
+def test_web_check_enforces_web_origins_when_configured(make_client, monkeypatch):
+    monkeypatch.setattr(main, "WEB_ORIGINS", ["https://my-site.netlify.app"])
+    client = make_client(scores(0.1), api_key="")
+
+    assert client.post("/web/check", json={"text": "hi"}).status_code == 403
+    assert (
+        client.post(
+            "/web/check",
+            json={"text": "hi"},
+            headers={"Origin": "https://evil.example"},
+        ).status_code
+        == 403
+    )
+    ok = client.post(
+        "/web/check",
+        json={"text": "hi"},
+        headers={"Origin": "https://my-site.netlify.app"},
+    )
+    assert ok.status_code == 200
+
+
+def test_v1_batch_check_scores_all_and_validates_size(make_client):
+    client = make_client(scores(0.2))
+    assert client.post("/v1/check/batch", json={"texts": ["hi"]}, headers={"X-API-Key": ""}).status_code == 401
+    assert client.post("/v1/check/batch", json={"texts": []}).status_code == 422
+    assert client.post("/v1/check/batch", json={"texts": ["hi"] * 51}).status_code == 422
+
+    main.app.state.store.add("words", {"word": "អាឆ្កែ"})
+    reply = client.post(
+        "/v1/check/batch",
+        json={"texts": ["សូមជូនពរ", "អាឆ្កែ"]},
+    )
+    assert reply.status_code == 200
+    assert reply.json() == {
+        "results": [
+            {"score": 0.2, "flagged": False, "reason": "model", "model_version": "test"},
+            {"score": 1.0, "flagged": True, "reason": "word_list", "model_version": None},
+        ]
+    }
+
+

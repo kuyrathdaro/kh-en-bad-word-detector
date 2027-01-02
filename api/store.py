@@ -5,8 +5,11 @@ in a private Hugging Face dataset. A local folder is used when none is configure
 """
 
 import csv
+import hashlib
 import io
+import secrets
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 from huggingface_hub import HfApi, hf_hub_download
@@ -15,7 +18,11 @@ from huggingface_hub.errors import EntryNotFoundError
 from api.words import compile_words
 from model_service.normalize import normalize
 
-FIELDS = {"words": ["word"], "examples": ["text", "lang", "label"]}
+FIELDS = {
+    "words": ["word"],
+    "examples": ["text", "lang", "label"],
+    "api_keys": ["id", "name", "prefix", "key_hash", "created_at"],
+}
 
 
 class LocalFiles:
@@ -79,6 +86,9 @@ class Store:
 
     def _refresh(self) -> None:
         self.pattern = compile_words([r["word"] for r in self._rows["words"]])
+        self._key_hashes = tuple(
+            r["key_hash"] for r in self._rows["api_keys"] if r.get("key_hash")
+        )
 
     def to_csv(self, name: str, rows: list[dict] | None = None) -> str:
         out = io.StringIO(newline="")
@@ -122,3 +132,40 @@ class Store:
                 return False
             self._save(name, kept)
             return True
+
+    def has_api_keys(self) -> bool:
+        return bool(self._key_hashes)
+
+    def verify_api_key(self, raw_key: str) -> bool:
+        if not raw_key or not self._key_hashes:
+            return False
+        digest = hashlib.sha256(raw_key.encode()).hexdigest()
+        return any(secrets.compare_digest(digest, saved) for saved in self._key_hashes)
+
+    def list_api_keys(self) -> list[dict]:
+        return [
+            {
+                "id": r["id"],
+                "name": r["name"],
+                "prefix": r["prefix"],
+                "created_at": r["created_at"],
+            }
+            for r in self._rows["api_keys"]
+        ]
+
+    def create_api_key(self, name: str) -> tuple[str, dict]:
+        raw_key = f"wm_{secrets.token_urlsafe(32)}"
+        row = {
+            "id": secrets.token_hex(6),
+            "name": name,
+            "prefix": f"{raw_key[:10]}…",
+            "key_hash": hashlib.sha256(raw_key.encode()).hexdigest(),
+            "created_at": datetime.now(UTC).strftime("%Y-%m-%d"),
+        }
+        with self._lock:
+            self._save("api_keys", [*self._rows["api_keys"], row])
+        public = {k: row[k] for k in ("id", "name", "prefix", "created_at")}
+        return raw_key, public
+
+    def revoke_api_key(self, key_id: str) -> bool:
+        return self.remove("api_keys", key_id)

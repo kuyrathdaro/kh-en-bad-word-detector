@@ -201,3 +201,57 @@ def test_model_metrics_requires_admin_and_returns_metrics(client):
     assert fallback.status_code == 200
     assert fallback.json() == {"model_version": None, "metrics": None}
 
+
+def test_admin_check_is_authenticated_and_unlimited(client, monkeypatch):
+    monkeypatch.setattr(main, "PAGE_CHECKS_PER_MINUTE", 1)
+    monkeypatch.setattr(main, "PAGE_CHECKS_PER_IP_PER_MINUTE", 1)
+    assert client.post("/admin/api/check", json={"text": "hi"}).status_code == 401
+    for _ in range(4):
+        reply = client.post("/admin/api/check", json={"text": "hi"}, headers=auth())
+        assert reply.status_code == 200
+        assert reply.json()["flagged"] is False
+
+
+def test_admin_api_keys_create_authenticate_persist_and_revoke(client, monkeypatch, tmp_path):
+    assert client.get("/admin/api/keys").status_code == 401
+    assert client.post("/admin/api/keys", json={"name": "Wedding"}).status_code == 401
+
+    monkeypatch.setattr(main, "API_KEY", "")
+    assert client.post("/v1/check", json={"text": "hi"}).status_code == 503
+
+    created = client.post("/admin/api/keys", json={"name": "Wedding site"}, headers=auth())
+    assert created.status_code == 200
+    payload = created.json()
+    raw_key = payload["key"]
+    assert raw_key.startswith("wm_")
+    assert payload["has_env_key"] is False
+    assert len(payload["keys"]) == 1
+    assert "key_hash" not in payload["keys"][0]
+    assert payload["keys"][0]["name"] == "Wedding site"
+
+    # Raw secret must never be written to disk (only its SHA-256 hash).
+    saved_csv = (tmp_path / "api_keys.csv").read_text(encoding="utf-8")
+    assert raw_key not in saved_csv
+
+    # Stored key unlocks unlimited /v1/check and /v1/check/batch even with env API_KEY unset.
+    single = client.post("/v1/check", json={"text": "hi"}, headers={"X-API-Key": raw_key})
+    batch = client.post(
+        "/v1/check/batch", json={"texts": ["hi", "hello"]}, headers={"X-API-Key": raw_key}
+    )
+    assert single.status_code == 200
+    assert batch.status_code == 200 and len(batch.json()["results"]) == 2
+    assert client.post("/v1/check", json={"text": "hi"}, headers={"X-API-Key": "wrong"}).status_code == 401
+
+    # Persists across store reload.
+    reopened = store.Store(store.LocalFiles(tmp_path))
+    assert reopened.verify_api_key(raw_key) is True
+
+    # Revoking disables the key immediately.
+    key_id = payload["record"]["id"]
+    revoked = client.post("/admin/api/keys/revoke", json={"id": key_id}, headers=auth())
+    assert revoked.status_code == 200
+    assert revoked.json()["keys"] == []
+    assert client.post("/v1/check", json={"text": "hi"}, headers={"X-API-Key": raw_key}).status_code == 503
+    assert client.post("/admin/api/keys/revoke", json={"id": "missing"}, headers=auth()).status_code == 404
+
+
