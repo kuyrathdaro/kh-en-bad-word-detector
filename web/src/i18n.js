@@ -596,3 +596,18 @@ export function languageLabel(code, uiLang) {
   if (!entry) return code;
   return entry[uiLang] ?? entry.en;
 }
+
+export function parseModelLink(version) {
+  const raw = String(version || "").trim();
+  if (!raw) return { url: null, repo: "", hub: null };
+  const isModelScope = /^(modelscope|ms):/i.test(raw);
+  const cleaned = raw.replace(/^(modelscope|ms|huggingface|hf):/i, "");
+  const repo = cleaned.split("@")[0].trim();
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    return { url: null, repo: raw, hub: null };
+  }
+  return isModelScope
+    ? { url: `https://www.modelscope.ai/models/${repo}`, repo, hub: "modelscope" }
+    : { url: `https://huggingface.co/${repo}`, repo, hub: "huggingface" };
+}
+

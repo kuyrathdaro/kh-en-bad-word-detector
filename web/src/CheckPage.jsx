@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./api.js";
 import ScoreMeter, { riskTier } from "./components/ScoreMeter.jsx";
-import { BATCH_SAMPLE_TEXT, SAMPLES } from "./i18n.js";
+import { BATCH_SAMPLE_TEXT, SAMPLES, parseModelLink } from "./i18n.js";
 
 const MAX_LENGTH = 2000;
 const MAX_HISTORY = 8;
@@ -16,12 +16,7 @@ function csvCell(value) {
 }
 
 function modelHubUrl(version) {
-  if (!version) return DEFAULT_MODEL_URL;
-  const repo = version.split("@")[0].trim();
-  if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    return `https://huggingface.co/${repo}`;
-  }
-  return DEFAULT_MODEL_URL;
+  return parseModelLink(version).url || DEFAULT_MODEL_URL;
 }
 
 export default function CheckPage({ t, apiStatus, modelVersion, onModelVersion }) {

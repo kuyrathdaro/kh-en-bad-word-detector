@@ -108,8 +108,11 @@ your app's server, not from browser code, so the key stays secret.
 | `THRESHOLD` | `0.5` | Score at which a message is flagged |
 | `PAGE_CHECKS_PER_MINUTE` | `60` | Global limit for the public check page, all visitors together |
 | `PAGE_CHECKS_PER_IP_PER_MINUTE` | `20` | Per-IP limit for the public check page |
-| `MODEL` | `unitary/multilingual-toxic-xlm-roberta` | A Hugging Face model name, a fine-tuned folder, or a baseline `.joblib` file |
-| `MODEL_REVISION` | `main` | Which version of a Hugging Face model to use |
+| `MODEL` | `unitary/multilingual-toxic-xlm-roberta` | A Hugging Face or ModelScope model ID (also accepts `modelscope:owner/repo`), a local folder, or a baseline `.joblib` file |
+| `MODEL_HUB` | `huggingface` | Where `MODEL` is downloaded from: `huggingface` or `modelscope` (requires `pip install modelscope-hub`) |
+| `MODEL_REVISION` | `main` (`master` on ModelScope) | Which branch, tag, or commit of the model repo to load |
+| `MODELSCOPE_ENDPOINT` | `https://www.modelscope.ai` | ModelScope Hub endpoint when `MODEL_HUB=modelscope` (use `https://www.modelscope.cn` for mainland China) |
+| `MODELSCOPE_API_TOKEN` | empty | Optional ModelScope access token, only needed for private ModelScope model repos |
 | `MODEL_URL` | `http://localhost:8001` | Where the API finds the model service |
 | `VITE_API_URL` | empty | For building the pages: address of the API when hosted elsewhere |
 
