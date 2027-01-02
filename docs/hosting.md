@@ -70,14 +70,15 @@ The admin page is at `https://your-site.netlify.app/admin` (`#admin` also works)
 
 Do this on the site's server, never in browser code, after saving the wish as waiting:
 
-1. Send the wish to `https://your-name-your-space.hf.space/v1/check` with the `X-API-Key`
-   header and a timeout of about 60 seconds.
+1. Send the wish to `https://your-name-your-space.hf.space/v1/check` (or `/v1/check/batch` for
+   up to 50 wishes at once) with `X-API-Key` set to your `API_KEY` or an API key created in
+   `/admin` → **API keys**, and a timeout of about 60 seconds.
 2. `flagged: false`: show the wish. `flagged: true`: keep it hidden for the couple to decide.
 3. No answer, or anything but a 200: leave it waiting and try again in a minute, because the
    Space may be waking up. Never treat an error as "fine".
 
-The word list is read at start. Run one copy of the API only: a second would not see the
-first's changes.
+Admin changes (training data and API keys) are cached in memory and synced with `DATA_REPO`.
+Run one copy of the API only so cached keys and rate limits stay consistent.
 
 ## 4. Optional: Mirror or load the model from ModelScope
 

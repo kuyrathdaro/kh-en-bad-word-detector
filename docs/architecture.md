@@ -4,13 +4,13 @@
 Netlify (free)                    Hugging Face Space (free)
 React check + admin pages ──────> ┌─────────────────────────┐
                                   │ API ──> model           │ ──> private dataset
-wedding site's server ──────────> └─────────────────────────┘     (admin's words, examples)
+wedding site's server ──────────> └─────────────────────────┘     (training examples, API keys)
 ```
 
 | Part | Technology | Job |
 |---|---|---|
 | Front end | React + Vite, a static site | Check page and admin page |
-| Back end | FastAPI | API key, admin password, word list, threshold, stable `/v1/check` contract |
+| Back end | FastAPI | API keys, rate limits, admin password, threshold, stable `/v1/check` and `/v1/check/batch` contracts |
 | AI | XLM-R, with TF-IDF + logistic regression as fallback | Clean the text and return a score |
 
 ## Why it is split this way
@@ -18,8 +18,8 @@ wedding site's server ──────────> └───────�
 - **The API and the model are separate apps.** On the Space they run in one process; elsewhere
   the model can run on its own machine. The API code is the same.
 - **The pages are hosted apart from the API** and only know its address, so either can move.
-- **The admin's word list is checked before the model.** It works at once, without training,
-  which matters for Khmer until the model has learned it.
+- **Scoring uses the fine-tuned AI model only.** Mistakes are fixed by adding labeled training
+  examples in `/admin` and retraining XLM-R, rather than maintaining a separate keyword override list.
 - **The threshold is in the API**, because how strict to be is a product choice
   that should not need retraining.
 - **XLM-R starts from `unitary/multilingual-toxic-xlm-roberta`**, which already knows
@@ -36,9 +36,9 @@ wedding site's server ──────────> └───────�
 
 1. **Starter**: every piece working end to end on example data.
 2. **Labelled data**: agree what counts as rude, then collect and label messages in
-   both languages, including Khmer typed in Latin letters. Keep a fixed test set
+   all languages, including Romanized Khmer (`km-latn`). Keep a fixed test set
    that is never trained on.
 3. **Fine-tune XLM-R** on Colab or Kaggle. Keep it only if it beats the baseline in
-   both languages on the fixed test set. Choose the threshold there too.
-4. **Publish** the model to Hugging Face Hub and pin it with `MODEL_REVISION`.
+   all languages on the fixed test set. Choose the threshold there too.
+4. **Publish** the model to Hugging Face Hub (or optionally ModelScope / Kaggle Models) and pin it with `MODEL_REVISION`.
 5. **Launch**: put it online ([hosting.md](hosting.md)), then connect the wedding site.
