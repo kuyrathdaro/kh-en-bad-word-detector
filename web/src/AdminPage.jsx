@@ -8,6 +8,7 @@ import {
   guessLang,
   hasKhmer,
   languageLabel,
+  parseModelLink,
 } from "./i18n.js";
 
 const EXAMPLES_PAGE_SIZE = 50;
@@ -628,8 +629,7 @@ function ModelMetricsCard({ modelInfo, uiLang, t }) {
   const hasTestAcc = langCodes.some((code) => typeof after[code]?.accuracy === "number");
 
   const rawVersion = modelInfo?.model_version || "";
-  const repoId = rawVersion.split("@")[0];
-  const isHfRepo = /^[^/\s]+\/[^/\s]+$/.test(repoId);
+  const modelLink = parseModelLink(rawVersion);
 
   return (
     <section className="surface-card metrics-card" aria-label={t("modelPerfTitle")}>
@@ -659,15 +659,15 @@ function ModelMetricsCard({ modelInfo, uiLang, t }) {
           </div>
         </div>
         {rawVersion &&
-          (isHfRepo ? (
+          (modelLink.url ? (
             <a
-              href={`https://huggingface.co/${repoId}`}
+              href={modelLink.url}
               target="_blank"
               rel="noopener noreferrer"
               className="metrics-model-link"
               title={rawVersion}
             >
-              <span>{repoId}</span>
+              <span>{modelLink.repo}</span>
               <span aria-hidden="true">↗</span>
             </a>
           ) : (

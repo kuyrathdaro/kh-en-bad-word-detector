@@ -40,8 +40,77 @@ guard_cuda_stream_probe()
 from transformers import AutoModelForSequenceClassification, AutoTokenizer  # noqa: E402
 
 BASE_MODEL = "unitary/multilingual-toxic-xlm-roberta"
+DEFAULT_MODELSCOPE_ENDPOINT = "https://www.modelscope.ai"
 MAX_TOKENS = 256
 OVERLAP = 32
+
+
+def parse_model_source(
+    source: str,
+    hub: str | None = None,
+    revision: str | None = None,
+) -> tuple[str, str, str]:
+    """Resolve (hub, repo_id, revision) from MODEL, optional prefix, and MODEL_HUB."""
+    text = source.strip()
+    inferred_hub = None
+    for prefix, target_hub in (
+        ("modelscope:", "modelscope"),
+        ("ms:", "modelscope"),
+        ("huggingface:", "huggingface"),
+        ("hf:", "huggingface"),
+    ):
+        if text.lower().startswith(prefix):
+            inferred_hub = target_hub
+            text = text[len(prefix) :].strip()
+            break
+
+    raw_hub = (inferred_hub or hub or os.getenv("MODEL_HUB") or "huggingface").strip().lower()
+    aliases = {"hf": "huggingface", "ms": "modelscope"}
+    resolved_hub = aliases.get(raw_hub, raw_hub)
+    if resolved_hub not in ("huggingface", "modelscope"):
+        raise ValueError(
+            f"Unsupported MODEL_HUB={resolved_hub!r}; expected 'huggingface' or 'modelscope'"
+        )
+
+    default_rev = "master" if resolved_hub == "modelscope" else "main"
+    resolved_rev = (revision or "").strip() or default_rev
+    return resolved_hub, text, resolved_rev
+
+
+def download_modelscope_snapshot(
+    repo_id: str,
+    revision: str = "master",
+    *,
+    endpoint: str | None = None,
+    token: str | None = None,
+) -> Path:
+    """Download a model repository snapshot from ModelScope Hub (international .ai by default)."""
+    resolved_endpoint = (
+        endpoint or os.getenv("MODELSCOPE_ENDPOINT") or DEFAULT_MODELSCOPE_ENDPOINT
+    ).rstrip("/")
+    resolved_token = token or os.getenv("MODELSCOPE_API_TOKEN") or None
+
+    try:
+        from modelscope_hub import HubApi
+    except ImportError:
+        HubApi = None
+
+    if HubApi is not None:
+        kwargs = {"endpoint": resolved_endpoint}
+        if resolved_token:
+            kwargs["token"] = resolved_token
+        api = HubApi(**kwargs)
+        return Path(api.download_repo(repo_id, "model", revision=revision))
+
+    try:
+        from modelscope.hub.snapshot_download import snapshot_download
+    except ImportError:
+        raise RuntimeError(
+            "To load models from ModelScope, install modelscope-hub: pip install modelscope-hub"
+        ) from None
+
+    os.environ.setdefault("MODELSCOPE_ENDPOINT", resolved_endpoint)
+    return Path(snapshot_download(repo_id, revision=revision))
 
 
 def load_model_metrics(source: str, revision: str = "main") -> dict | None:
@@ -76,13 +145,35 @@ def toxic_logit(logits: torch.Tensor, config) -> torch.Tensor:
 
 
 class XlmrModel:
-    def __init__(self, source: str, revision: str = "main"):
-        self.tokenizer = AutoTokenizer.from_pretrained(source, revision=revision)
-        self.model = AutoModelForSequenceClassification.from_pretrained(source, revision=revision)
-        self.model.eval()
+    def __init__(self, source: str, revision: str | None = None, *, hub: str | None = None):
         path = Path(source)
-        self.version = path.name if path.is_dir() else f"{source}@{revision}"
-        self.metrics = load_model_metrics(source, revision)
+        if path.is_dir():
+            self.tokenizer = AutoTokenizer.from_pretrained(source)
+            self.model = AutoModelForSequenceClassification.from_pretrained(source)
+            self.model.eval()
+            self.version = path.name
+            self.metrics = load_model_metrics(source)
+            return
+
+        resolved_hub, repo_id, resolved_rev = parse_model_source(
+            source, hub=hub, revision=revision
+        )
+        if resolved_hub == "modelscope":
+            local_dir = download_modelscope_snapshot(repo_id, resolved_rev)
+            self.tokenizer = AutoTokenizer.from_pretrained(str(local_dir))
+            self.model = AutoModelForSequenceClassification.from_pretrained(str(local_dir))
+            self.model.eval()
+            self.version = f"modelscope:{repo_id}@{resolved_rev}"
+            self.metrics = load_model_metrics(str(local_dir))
+            return
+
+        self.tokenizer = AutoTokenizer.from_pretrained(repo_id, revision=resolved_rev)
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            repo_id, revision=resolved_rev
+        )
+        self.model.eval()
+        self.version = f"{repo_id}@{resolved_rev}"
+        self.metrics = load_model_metrics(repo_id, resolved_rev)
 
     def score(self, text: str) -> float:
         # Long messages are read in overlapping parts and the rudest part counts,

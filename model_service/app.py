@@ -21,13 +21,17 @@ class BaselineModel:
 
 
 def load_model():
-    """MODEL is a baseline .joblib file, an XLM-R folder, or a Hugging Face model name."""
+    """MODEL is a baseline .joblib file, a local folder, or a Hugging Face / ModelScope model ID."""
     source = os.getenv("MODEL", "")
     if source.endswith(".joblib"):
         return BaselineModel(source)
     from model_service.xlmr import BASE_MODEL, XlmrModel  # slow import, baseline skips it
 
-    return XlmrModel(source or BASE_MODEL, os.getenv("MODEL_REVISION") or "main")
+    return XlmrModel(
+        source or BASE_MODEL,
+        os.getenv("MODEL_REVISION") or None,
+        hub=os.getenv("MODEL_HUB") or None,
+    )
 
 
 @asynccontextmanager

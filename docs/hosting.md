@@ -78,3 +78,20 @@ Do this on the site's server, never in browser code, after saving the wish as wa
 
 The word list is read at start. Run one copy of the API only: a second would not see the
 first's changes.
+
+## 4. Optional: Mirror or load the model from ModelScope
+
+Hugging Face is the default, and you don't need ModelScope unless you want a backup model
+mirror (e.g., faster downloads in Asia).
+
+1. Create an account on the international site [modelscope.ai](https://www.modelscope.ai)
+   (separate from `modelscope.cn`) and generate an access token.
+2. In [`notebooks/finetune_xlmr.ipynb`](../notebooks/finetune_xlmr.ipynb), add
+   `MODELSCOPE_API_TOKEN` to Colab Secrets and set `PUSH_MODELSCOPE = True` in the optional
+   ModelScope cell to upload your trained model and `metrics.json`.
+3. To load the model from ModelScope anywhere (`model_service`, Docker, or a Space):
+   - Install the lightweight client: `pip install modelscope-hub`
+   - Set `MODEL_HUB=modelscope` and `MODEL=your-name/your-model` (or `MODEL=modelscope:your-name/your-model`)
+   - Optionally set `MODELSCOPE_API_TOKEN` if the ModelScope model repo is private, or
+     `MODELSCOPE_ENDPOINT=https://www.modelscope.cn` if using the China site.
+

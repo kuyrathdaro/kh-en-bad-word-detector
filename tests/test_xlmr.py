@@ -369,3 +369,66 @@ def test_finetune_records_accuracy_and_serves_metrics(tmp_path, monkeypatch):
         reply = client.get("/metrics")
     assert reply.status_code == 200
     assert reply.json() == {"model_version": "tuned", "metrics": summary}
+
+
+def test_parse_model_source_handles_huggingface_and_modelscope(monkeypatch):
+    from model_service.xlmr import parse_model_source
+
+    monkeypatch.delenv("MODEL_HUB", raising=False)
+    assert parse_model_source("me/repo") == ("huggingface", "me/repo", "main")
+    assert parse_model_source("modelscope:me/repo") == ("modelscope", "me/repo", "master")
+    assert parse_model_source("ms:me/repo", revision="v1") == ("modelscope", "me/repo", "v1")
+
+    monkeypatch.setenv("MODEL_HUB", "modelscope")
+    assert parse_model_source("me/repo") == ("modelscope", "me/repo", "master")
+    assert parse_model_source("hf:me/repo") == ("huggingface", "me/repo", "main")
+
+    with pytest.raises(ValueError, match="Unsupported MODEL_HUB"):
+        parse_model_source("me/repo", hub="unknown")
+
+
+def test_xlmr_loads_from_modelscope_snapshot_and_metrics(tmp_path, monkeypatch):
+    import builtins
+    import model_service.xlmr as xlmr_mod
+
+    tiny = Path(make_tiny(tmp_path / "ms_local", 1))
+    sample_metrics = {"trained_on": 10, "xlmr_after": {"km": {"n": 2, "accuracy": 1.0, "f1": 1.0}}}
+    (tiny / "metrics.json").write_text(json.dumps(sample_metrics), encoding="utf-8")
+
+    seen = []
+
+    def fake_download(repo_id, revision="master", **kwargs):
+        seen.append((repo_id, revision))
+        return tiny
+
+    monkeypatch.setattr(xlmr_mod, "download_modelscope_snapshot", fake_download)
+    monkeypatch.setenv("MODEL_HUB", "modelscope")
+    monkeypatch.setenv("MODEL", "kuyrathdaro/xlmr-kh-en-wish-moderator")
+    monkeypatch.delenv("MODEL_REVISION", raising=False)
+
+    with TestClient(app) as client:
+        health = client.get("/health").json()
+        metrics = client.get("/metrics").json()
+        pred = client.post("/predict", json={"text": "hello"}).json()
+
+    assert seen == [("kuyrathdaro/xlmr-kh-en-wish-moderator", "master")]
+    assert health == {
+        "status": "ok",
+        "model_version": "modelscope:kuyrathdaro/xlmr-kh-en-wish-moderator@master",
+    }
+    assert metrics["metrics"] == sample_metrics
+    assert 0.0 <= pred["score"] <= 1.0
+
+    # Helpful error if modelscope-hub is not installed.
+    real_import = builtins.__import__
+
+    def block_ms(name, *args, **kwargs):
+        if name.startswith("modelscope"):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(builtins, "__import__", block_ms)
+    with pytest.raises(RuntimeError, match="pip install modelscope-hub"):
+        xlmr_mod.download_modelscope_snapshot("kuyrathdaro/xlmr-kh-en-wish-moderator")
+
