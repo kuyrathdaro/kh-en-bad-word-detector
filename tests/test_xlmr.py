@@ -382,6 +382,23 @@ def test_parse_model_source_handles_huggingface_and_modelscope(monkeypatch):
     monkeypatch.setenv("MODEL_HUB", "modelscope")
     assert parse_model_source("me/repo") == ("modelscope", "me/repo", "master")
     assert parse_model_source("hf:me/repo") == ("huggingface", "me/repo", "main")
+    assert parse_model_source("kaggle:me/model/transformers/default") == (
+        "kaggle",
+        "me/model/transformers/default",
+        "",
+    )
+    assert parse_model_source("kaggle:me/model/transformers/default", revision="2") == (
+        "kaggle",
+        "me/model/transformers/default",
+        "2",
+    )
+
+    monkeypatch.setenv("MODEL_HUB", "kaggle")
+    assert parse_model_source("me/model/transformers/default") == (
+        "kaggle",
+        "me/model/transformers/default",
+        "",
+    )
 
     with pytest.raises(ValueError, match="Unsupported MODEL_HUB"):
         parse_model_source("me/repo", hub="unknown")
@@ -431,4 +448,51 @@ def test_xlmr_loads_from_modelscope_snapshot_and_metrics(tmp_path, monkeypatch):
     monkeypatch.setattr(builtins, "__import__", block_ms)
     with pytest.raises(RuntimeError, match="pip install modelscope-hub"):
         xlmr_mod.download_modelscope_snapshot("kuyrathdaro/xlmr-kh-en-wish-moderator")
+
+
+def test_xlmr_loads_from_kaggle_snapshot_and_metrics(tmp_path, monkeypatch):
+    import builtins
+    import model_service.xlmr as xlmr_mod
+
+    tiny = Path(make_tiny(tmp_path / "kaggle_local", 1))
+    sample_metrics = {"trained_on": 12, "xlmr_after": {"km": {"n": 3, "accuracy": 1.0, "f1": 1.0}}}
+    (tiny / "metrics.json").write_text(json.dumps(sample_metrics), encoding="utf-8")
+
+    seen = []
+
+    def fake_download(handle, revision=""):
+        seen.append((handle, revision))
+        return tiny
+
+    monkeypatch.setattr(xlmr_mod, "download_kaggle_snapshot", fake_download)
+    monkeypatch.setenv("MODEL_HUB", "kaggle")
+    monkeypatch.setenv("MODEL", "kuyrathdaro/xlmr-kh-en-wish-moderator/transformers/default")
+    monkeypatch.setenv("MODEL_REVISION", "2")
+
+    with TestClient(app) as client:
+        health = client.get("/health").json()
+        metrics = client.get("/metrics").json()
+        pred = client.post("/predict", json={"text": "hello"}).json()
+
+    assert seen == [("kuyrathdaro/xlmr-kh-en-wish-moderator/transformers/default", "2")]
+    assert health == {
+        "status": "ok",
+        "model_version": "kaggle:kuyrathdaro/xlmr-kh-en-wish-moderator/transformers/default@2",
+    }
+    assert metrics["metrics"] == sample_metrics
+    assert 0.0 <= pred["score"] <= 1.0
+
+    # Helpful error if kagglehub is not installed.
+    real_import = builtins.__import__
+
+    def block_kaggle(name, *args, **kwargs):
+        if name == "kagglehub":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(builtins, "__import__", block_kaggle)
+    with pytest.raises(RuntimeError, match="pip install kagglehub"):
+        xlmr_mod.download_kaggle_snapshot("kuyrathdaro/xlmr-kh-en-wish-moderator/transformers/default")
+
 

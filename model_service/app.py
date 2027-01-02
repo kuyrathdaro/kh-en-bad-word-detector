@@ -21,7 +21,7 @@ class BaselineModel:
 
 
 def load_model():
-    """MODEL is a baseline .joblib file, a local folder, or a Hugging Face / ModelScope model ID."""
+    """MODEL is a .joblib file, local folder, or Hugging Face / ModelScope / Kaggle model ID."""
     source = os.getenv("MODEL", "")
     if source.endswith(".joblib"):
         return BaselineModel(source)
