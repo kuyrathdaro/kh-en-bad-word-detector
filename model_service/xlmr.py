@@ -56,6 +56,7 @@ def parse_model_source(
     for prefix, target_hub in (
         ("modelscope:", "modelscope"),
         ("ms:", "modelscope"),
+        ("kaggle:", "kaggle"),
         ("huggingface:", "huggingface"),
         ("hf:", "huggingface"),
     ):
@@ -67,12 +68,17 @@ def parse_model_source(
     raw_hub = (inferred_hub or hub or os.getenv("MODEL_HUB") or "huggingface").strip().lower()
     aliases = {"hf": "huggingface", "ms": "modelscope"}
     resolved_hub = aliases.get(raw_hub, raw_hub)
-    if resolved_hub not in ("huggingface", "modelscope"):
+    if resolved_hub not in ("huggingface", "modelscope", "kaggle"):
         raise ValueError(
-            f"Unsupported MODEL_HUB={resolved_hub!r}; expected 'huggingface' or 'modelscope'"
+            f"Unsupported MODEL_HUB={resolved_hub!r}; expected 'huggingface', 'modelscope', or 'kaggle'"
         )
 
-    default_rev = "master" if resolved_hub == "modelscope" else "main"
+    if resolved_hub == "kaggle":
+        default_rev = ""
+    elif resolved_hub == "modelscope":
+        default_rev = "master"
+    else:
+        default_rev = "main"
     resolved_rev = (revision or "").strip() or default_rev
     return resolved_hub, text, resolved_rev
 
@@ -111,6 +117,26 @@ def download_modelscope_snapshot(
 
     os.environ.setdefault("MODELSCOPE_ENDPOINT", resolved_endpoint)
     return Path(snapshot_download(repo_id, revision=revision))
+
+
+def download_kaggle_snapshot(handle: str, revision: str = "") -> Path:
+    """Download a model variation from Kaggle Models via kagglehub.
+
+    `handle` uses Kaggle's `<owner>/<model>/<framework>/<variation>` format
+    (for example `kuyrathdaro/xlmr-kh-en-wish-moderator/transformers/default`).
+    """
+    try:
+        import kagglehub
+    except ImportError:
+        raise RuntimeError(
+            "To load models from Kaggle Models, install kagglehub: pip install kagglehub"
+        ) from None
+
+    clean_handle = handle.strip().strip("/")
+    parts = clean_handle.split("/")
+    if revision and len(parts) == 4:
+        clean_handle = f"{clean_handle}/{revision}"
+    return Path(kagglehub.model_download(clean_handle))
 
 
 def load_model_metrics(source: str, revision: str = "main") -> dict | None:
@@ -164,6 +190,17 @@ class XlmrModel:
             self.model = AutoModelForSequenceClassification.from_pretrained(str(local_dir))
             self.model.eval()
             self.version = f"modelscope:{repo_id}@{resolved_rev}"
+            self.metrics = load_model_metrics(str(local_dir))
+            return
+
+        if resolved_hub == "kaggle":
+            local_dir = download_kaggle_snapshot(repo_id, resolved_rev)
+            self.tokenizer = AutoTokenizer.from_pretrained(str(local_dir))
+            self.model = AutoModelForSequenceClassification.from_pretrained(str(local_dir))
+            self.model.eval()
+            self.version = (
+                f"kaggle:{repo_id}@{resolved_rev}" if resolved_rev else f"kaggle:{repo_id}"
+            )
             self.metrics = load_model_metrics(str(local_dir))
             return
 

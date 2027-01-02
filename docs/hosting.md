@@ -95,3 +95,21 @@ mirror (e.g., faster downloads in Asia).
    - Optionally set `MODELSCOPE_API_TOKEN` if the ModelScope model repo is private, or
      `MODELSCOPE_ENDPOINT=https://www.modelscope.cn` if using the China site.
 
+## 5. Optional: Mirror or load the model from Kaggle Models
+
+You can also mirror your trained model to [Kaggle Models](https://www.kaggle.com/models)
+(useful if you train on Kaggle's free GPU or want another backup mirror).
+
+1. Generate an API token at `https://www.kaggle.com/settings/api` (`KAGGLE_API_TOKEN`).
+   Inside a Kaggle Notebook, `kagglehub` authenticates automatically with no token needed.
+2. In [`notebooks/finetune_xlmr.ipynb`](../notebooks/finetune_xlmr.ipynb), set
+   `PUSH_KAGGLE = True` and `KAGGLE_HANDLE = "your-name/xlmr-kh-en-wish-moderator/transformers/default"`
+   in the optional Kaggle cell to upload your trained model and `metrics.json`.
+3. To load the model from Kaggle Models anywhere (`model_service`, Docker, or a Space):
+   - Install the lightweight client: `pip install kagglehub`
+   - Set `MODEL_HUB=kaggle` and `MODEL=your-name/xlmr-kh-en-wish-moderator/transformers/default`
+     (or `MODEL=kaggle:your-name/xlmr-kh-en-wish-moderator/transformers/default`)
+   - Optionally set `MODEL_REVISION=1` to pin a version (empty = latest), and `KAGGLE_API_TOKEN`
+     if the Kaggle model is private.
+
+
